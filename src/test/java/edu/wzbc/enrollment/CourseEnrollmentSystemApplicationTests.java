@@ -1,6 +1,7 @@
 package edu.wzbc.enrollment;
 
 import edu.wzbc.enrollment.mapper.*;
+import edu.wzbc.enrollment.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +14,7 @@ class CourseEnrollmentSystemApplicationTests {
     @Autowired private CourseMapper courseMapper;
     @Autowired private EnrollmentMapper enrollmentMapper;
     @Autowired private TrafficLogMapper trafficLogMapper;
+    @Autowired private UserService userService;
 
     @Test
     void contextLoads() {
@@ -25,5 +27,11 @@ class CourseEnrollmentSystemApplicationTests {
         System.out.println("course 行数: " + courseMapper.selectCount(null));
         System.out.println("enrollment 行数: " + enrollmentMapper.selectCount(null));
         System.out.println("traffic_log 行数: " + trafficLogMapper.selectCount(null));
+    }
+
+    @Test
+    void testLogin() {
+        System.out.println("正确密码: " + userService.login("2024001", "123456"));
+        System.out.println("错误密码: " + userService.login("2024001", "000000"));
     }
 }
