@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>学生首页</title>
+</head>
+<body>
+<h2>学生端首页</h2>
+<p>欢迎你，<span th:text="${session.loginUser.name}"></span>
+    （<span th:text="${session.loginUser.grade}"></span> 级）</p>
+<a th:href="@{/logout}">退出登录</a>
+</body>
+</html>

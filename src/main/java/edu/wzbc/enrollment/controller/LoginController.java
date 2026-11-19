@@ -31,13 +31,15 @@ public class LoginController {
             model.addAttribute("error", "账号或密码错误");
             return "login";
         }
-        user.setPassword(null);                  // 不把密码放进 Session
-        session.setAttribute("loginUser", user); // 记住这个人
-        return "redirect:/index";
+        user.setPassword(null);
+        session.setAttribute("loginUser", user);
+        // 按角色跳转：1 管理员，0 学生
+        return user.getRole() == 1 ? "redirect:/admin/index" : "redirect:/student/index";
     }
 
-    @GetMapping("/index")
-    public String index() {
-        return "index";
+    @GetMapping("/logout")
+    public String logout(HttpSession session) {
+        session.invalidate();
+        return "redirect:/login";
     }
 }
