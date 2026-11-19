@@ -18,7 +18,7 @@
 
 <table>
     <tr>
-        <th>ID</th><th>批次名称</th><th>开放年级</th><th>开始时间</th><th>结束时间</th>
+        <th>ID</th><th>批次名称</th><th>开放年级</th><th>开始时间</th><th>结束时间</th><th>操作</th>
     </tr>
     <tr th:each="b : ${page.records}">
         <td th:text="${b.id}"></td>
@@ -26,6 +26,7 @@
         <td th:text="${b.grade}"></td>
         <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
         <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
+        <td><a th:href="@{/admin/batch/edit(id=${b.id})}">修改</a></td>
     </tr>
 </table>
 

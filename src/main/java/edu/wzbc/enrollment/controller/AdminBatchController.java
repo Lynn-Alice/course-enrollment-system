@@ -34,15 +34,25 @@ public class AdminBatchController {
         return "admin/batch-form";
     }
 
+    @GetMapping("/edit")
+    public String editPage(@RequestParam Long id, Model model) {
+        SelectBatch batch = batchService.getById(id);
+        if (batch == null) {
+            return "redirect:/admin/batch/list";   // 这条记录不存在，回列表
+        }
+        model.addAttribute("batch", batch);
+        return "admin/batch-form";
+    }
+
     @PostMapping("/save")
     public String save(SelectBatch batch, Model model) {
         String error = check(batch);
         if (error != null) {
             model.addAttribute("error", error);
-            model.addAttribute("batch", batch);   // 把用户填的内容带回去，不用重填
+            model.addAttribute("batch", batch);
             return "admin/batch-form";
         }
-        batchService.save(batch);
+        batchService.saveOrUpdate(batch);   // 有 id 就更新，没有就新增
         return "redirect:/admin/batch/list";
     }
 

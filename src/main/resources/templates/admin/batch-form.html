@@ -2,7 +2,7 @@
 <html lang="zh" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>新增选课批次</title>
+    <title>选课批次表单</title>
     <style>
         form { width: 360px; }
         label { display: block; margin-top: 12px; }
@@ -12,10 +12,12 @@
     </style>
 </head>
 <body>
-<h2>新增选课批次</h2>
+<h2 th:text="${batch.id == null ? '新增选课批次' : '修改选课批次'}"></h2>
 <p><a th:href="@{/admin/batch/list}">返回批次列表</a></p>
 
 <form th:action="@{/admin/batch/save}" th:object="${batch}" method="post">
+    <input type="hidden" th:field="*{id}">
+
     <p class="error" th:if="${error}" th:text="${error}"></p>
 
     <label>批次名称</label>
