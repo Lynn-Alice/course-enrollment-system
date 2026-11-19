@@ -7,6 +7,9 @@
 <body>
 <h2>管理端首页</h2>
 <p>欢迎你，<span th:text="${session.loginUser.name}"></span></p>
+<ul>
+    <li><a th:href="@{/admin/batch/list}">选课批次管理</a></li>
+</ul>
 <a th:href="@{/logout}">退出登录</a>
 </body>
 </html>
