@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>首页</title>
+</head>
+<body>
+<h2>欢迎，<span th:text="${session.loginUser?.name}"></span></h2>
+<p>角色：<span th:text="${session.loginUser?.role == 1 ? '管理员' : '学生'}"></span></p>
+</body>
+</html>
