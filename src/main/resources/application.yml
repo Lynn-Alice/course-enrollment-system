@@ -1,5 +1,8 @@
 server:
   port: 8080
+  servlet:
+    session:
+      timeout: 30m   # 空闲 30 分钟没有任何请求，会话失效
 
 spring:
   application:

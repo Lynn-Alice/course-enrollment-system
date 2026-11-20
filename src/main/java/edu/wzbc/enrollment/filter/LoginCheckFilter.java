@@ -33,7 +33,10 @@ public class LoginCheckFilter extends OncePerRequestFilter {
         HttpSession session = request.getSession(false);
         User user = (session == null) ? null : (User) session.getAttribute("loginUser");
         if (user == null) {
-            response.sendRedirect("/login");
+            // 浏览器带着会话编号来，但服务器已经找不到它：说明这个会话失效了（超时）
+            boolean expired = request.getRequestedSessionId() != null
+                    && !request.isRequestedSessionIdValid();
+            response.sendRedirect(expired ? "/login?expired" : "/login");
             return;
         }
 

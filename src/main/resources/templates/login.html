@@ -13,11 +13,18 @@
         button { width: 100%; padding: 10px; background: #4a7bf7; color: #fff;
             border: none; border-radius: 6px; cursor: pointer; }
         .error { color: #d33; text-align: center; }
+        .warn { background: #fff7e0; border: 1px solid #f0d58a; padding: 8px 12px;
+            border-radius: 6px; font-size: 14px; }
     </style>
 </head>
 <body>
 <div class="box">
     <h2>课程选课系统</h2>
+
+    <p class="warn" th:if="${param.expired != null}">
+        登录已失效（可能是长时间未操作），请重新登录。上一次未保存的修改<b>没有</b>被提交。
+    </p>
+
     <form th:action="@{/login}" method="post">
         <label>学号 / 账号</label>
         <input type="text" name="studentNo" required>
