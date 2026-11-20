@@ -9,12 +9,15 @@
         th { background: #f2f4f8; }
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
+        .msg { padding: 8px 12px; background: #fff7e0; border: 1px solid #f0d58a; width: 80%; }
     </style>
 </head>
 <body>
 <h2>选课批次管理</h2>
 <p><a th:href="@{/admin/index}">返回管理端首页</a></p>
 <p><a th:href="@{/admin/batch/add}">＋ 新增批次</a></p>
+
+<p class="msg" th:if="${msg}" th:text="${msg}"></p>
 
 <table>
     <tr>
@@ -26,7 +29,14 @@
         <td th:text="${b.grade}"></td>
         <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
         <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
-        <td><a th:href="@{/admin/batch/edit(id=${b.id})}">修改</a></td>
+        <td>
+            <a th:href="@{/admin/batch/edit(id=${b.id})}">修改</a>
+            <form th:action="@{/admin/batch/delete}" method="post" style="display:inline"
+                  onsubmit="return confirm('确定要删除这个批次吗？')">
+                <input type="hidden" name="id" th:value="${b.id}">
+                <button type="submit">删除</button>
+            </form>
+        </td>
     </tr>
 </table>
 

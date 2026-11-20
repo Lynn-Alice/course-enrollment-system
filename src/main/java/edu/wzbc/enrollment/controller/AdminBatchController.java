@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 @RequestMapping("/admin/batch")
@@ -38,7 +39,7 @@ public class AdminBatchController {
     public String editPage(@RequestParam Long id, Model model) {
         SelectBatch batch = batchService.getById(id);
         if (batch == null) {
-            return "redirect:/admin/batch/list";   // 这条记录不存在，回列表
+            return "redirect:/admin/batch/list";
         }
         model.addAttribute("batch", batch);
         return "admin/batch-form";
@@ -52,7 +53,14 @@ public class AdminBatchController {
             model.addAttribute("batch", batch);
             return "admin/batch-form";
         }
-        batchService.saveOrUpdate(batch);   // 有 id 就更新，没有就新增
+        batchService.saveOrUpdate(batch);
+        return "redirect:/admin/batch/list";
+    }
+
+    @PostMapping("/delete")
+    public String delete(@RequestParam Long id, RedirectAttributes ra) {
+        String reason = batchService.removeBatch(id);
+        ra.addFlashAttribute("msg", reason == null ? "删除成功" : "删除失败：" + reason);
         return "redirect:/admin/batch/list";
     }
 

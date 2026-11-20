@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>课程管理</title>
+    <style>
+        table { border-collapse: collapse; width: 90%; }
+        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
+        th { background: #f2f4f8; }
+        .pager { margin-top: 16px; }
+        .pager a { margin: 0 8px; }
+    </style>
+</head>
+<body>
+<h2>课程管理</h2>
+<p><a th:href="@{/admin/index}">返回管理端首页</a></p>
+
+<table>
+    <tr>
+        <th>ID</th><th>课程名称</th><th>教师</th><th>学分</th>
+        <th>容量</th><th>剩余名额</th><th>所属批次</th>
+    </tr>
+    <tr th:each="c : ${page.records}">
+        <td th:text="${c.id}"></td>
+        <td th:text="${c.name}"></td>
+        <td th:text="${c.teacher}"></td>
+        <td th:text="${c.credit}"></td>
+        <td th:text="${c.capacity}"></td>
+        <td th:text="${c.stock}"></td>
+        <td th:text="${batchNames.get(c.batchId)}"></td>
+    </tr>
+</table>
+
+<div class="pager">
+    <span>第 <span th:text="${page.current}"></span> / <span th:text="${page.pages}"></span> 页，
+          共 <span th:text="${page.total}"></span> 条</span>
+    <a th:if="${page.current > 1}"
+       th:href="@{/admin/course/list(pageNum=${page.current - 1})}">上一页</a>
+    <a th:if="${page.current < page.pages}"
+       th:href="@{/admin/course/list(pageNum=${page.current + 1})}">下一页</a>
+</div>
+</body>
+</html>
