@@ -74,10 +74,32 @@ public class AdminCourseController {
         String error = courseService.addDraft(course);
         if (error != null) {
             model.addAttribute("error", error);
-            model.addAttribute("course", course);   // 把填过的内容带回去
+            model.addAttribute("course", course);
             return "admin/course-form";
         }
         ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已保存为草稿");
         return "redirect:/admin/course/list?status=draft";
+    }
+
+    @GetMapping("/edit")
+    public String editPage(@RequestParam Long id, Model model) {
+        Course course = courseService.getById(id);
+        if (course == null) {
+            return "redirect:/admin/course/list";   // 课程不存在，回列表
+        }
+        model.addAttribute("course", course);
+        return "admin/course-form";
+    }
+
+    @PostMapping("/update")
+    public String update(Course course, Model model, RedirectAttributes ra) {
+        String error = courseService.updateInfo(course);
+        if (error != null) {
+            model.addAttribute("error", error);
+            model.addAttribute("course", course);   // 带着 id 回去，页面仍是"修改"状态
+            return "admin/course-form";
+        }
+        ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已更新");
+        return "redirect:/admin/course/list";
     }
 }

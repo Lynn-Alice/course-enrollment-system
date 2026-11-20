@@ -37,6 +37,8 @@
         th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
         th { background: #f2f4f8; }
         .empty { color: #888; }
+        .actions { margin: 4px 0 8px; }
+        .actions a { font-size: 14px; }
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
     </style>
@@ -73,6 +75,9 @@
         <span class="count" th:text="${bs == null ? 0 : bs.size()} + ' 个批次'"></span>
         <span class="hint"></span>
     </summary>
+    <div class="actions">
+        <a th:href="@{/admin/course/edit(id=${c.id})}">✎ 编辑课程</a>
+    </div>
 
     <p class="empty" th:if="${bs == null}">这门课还没有开放批次。</p>
 

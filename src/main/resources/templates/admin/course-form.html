@@ -2,7 +2,7 @@
 <html lang="zh" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>新增课程</title>
+    <title>课程表单</title>
     <style>
         form { width: 360px; }
         label { display: block; margin-top: 12px; }
@@ -13,10 +13,13 @@
     </style>
 </head>
 <body>
-<h2>新增课程</h2>
+<h2 th:text="${course.id == null ? '新增课程' : '修改课程'}"></h2>
 <p><a th:href="@{/admin/course/list}">返回课程列表</a></p>
 
-<form th:action="@{/admin/course/save}" th:object="${course}" method="post">
+<form th:action="${course.id == null} ? @{/admin/course/save} : @{/admin/course/update}"
+      th:object="${course}" method="post">
+    <input type="hidden" th:field="*{id}">
+
     <p class="error" th:if="${error}" th:text="${error}"></p>
 
     <label>课程名称</label>
@@ -28,7 +31,8 @@
     <label>学分</label>
     <input type="number" th:field="*{credit}" step="0.5" min="0.5" max="9.9" required>
 
-    <p class="note">新增的课程默认保存为草稿。</p>
+    <p class="note" th:if="${course.id == null}">新增的课程默认保存为草稿。</p>
+    <p class="note" th:if="${course.id != null}">这里只修改课程的基本信息，课程状态和开放批次不受影响。</p>
     <button type="submit">保存</button>
 </form>
 </body>

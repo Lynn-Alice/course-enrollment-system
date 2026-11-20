@@ -10,4 +10,7 @@ public interface CourseService extends IService<Course> {
 
     /** 新增课程，默认为草稿：成功返回 null，失败返回原因 */
     String addDraft(Course course);
+
+    /** 修改课程基本信息（名称、教师、学分），不改状态：成功返回 null，失败返回原因 */
+    String updateInfo(Course course);
 }

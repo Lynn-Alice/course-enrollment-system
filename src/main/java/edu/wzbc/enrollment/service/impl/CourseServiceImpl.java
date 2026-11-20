@@ -44,28 +44,60 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
 
     @Override
     public String addDraft(Course c) {
-        // 先去掉首尾空格，免得"   "这种全空格的名称混过去
+        trim(c);
+        String error = validate(c);
+        if (error != null) {
+            return error;
+        }
+        if (existsSame(c, null)) {
+            return "已存在同名且同一教师的课程";
+        }
+        c.setStatus(0);   // 0 草稿，由代码强制设置，不信任表单传来的值
+        this.save(c);
+        return null;
+    }
+
+    @Override
+    public String updateInfo(Course c) {
+        if (c.getId() == null || this.getById(c.getId()) == null) {
+            return "该课程不存在，可能已被删除";
+        }
+        trim(c);
+        String error = validate(c);
+        if (error != null) {
+            return error;
+        }
+        if (existsSame(c, c.getId())) {
+            return "已存在同名且同一教师的课程";
+        }
+        // 只更新这三项，status 和 create_time 不动
+        this.lambdaUpdate()
+                .eq(Course::getId, c.getId())
+                .set(Course::getName, c.getName())
+                .set(Course::getTeacher, c.getTeacher())
+                .set(Course::getCredit, c.getCredit())
+                .update();
+        return null;
+    }
+
+    /** 去掉首尾空格，免得全是空格的名称混过去 */
+    private void trim(Course c) {
         if (c.getName() != null) {
             c.setName(c.getName().trim());
         }
         if (c.getTeacher() != null) {
             c.setTeacher(c.getTeacher().trim());
         }
+    }
 
-        String error = validate(c);
-        if (error != null) {
-            return error;
-        }
-
-        long same = this.count(new LambdaQueryWrapper<Course>()
+    /** 是否已有同名同教师的课程；excludeId 不为空时，排除这个 id（编辑时排除自己） */
+    private boolean existsSame(Course c, Long excludeId) {
+        LambdaQueryWrapper<Course> w = new LambdaQueryWrapper<Course>()
                 .eq(Course::getName, c.getName())
-                .eq(Course::getTeacher, c.getTeacher()));
-        if (same > 0) {
-            return "已存在同名且同一教师的课程";
+                .eq(Course::getTeacher, c.getTeacher());
+        if (excludeId != null) {
+            w.ne(Course::getId, excludeId);
         }
-
-        c.setStatus(0);   // 0 草稿
-        this.save(c);
-        return null;
+        return this.count(w) > 0;
     }
 }
