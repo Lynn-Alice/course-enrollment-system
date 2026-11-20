@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ public class AdminCourseController {
     public String list(@RequestParam(defaultValue = "1") int pageNum,
                        @RequestParam(defaultValue = "all") String status,
                        Model model) {
-        // 1. 按状态筛选：published 已发布，draft 草稿，其余都当作全部
+        // 1. 按状态筛选
         LambdaQueryWrapper<Course> wrapper = new LambdaQueryWrapper<Course>().orderByAsc(Course::getId);
         String tab = "all";
         if ("published".equals(status)) {
@@ -45,17 +46,20 @@ public class AdminCourseController {
         }
         Page<Course> page = courseService.page(new Page<>(pageNum, PAGE_SIZE), wrapper);
 
-        // 2. 一次查出这一页所有课程的批次，在内存里按课程计数
-        Map<Long, Long> batchCounts = new HashMap<>();
+        // 2. 一次查出这一页所有课程的批次，再按课程分组：课程id -> 它的批次列表
+        Map<Long, List<SelectBatch>> batchMap = new HashMap<>();
         List<Long> courseIds = page.getRecords().stream().map(Course::getId).toList();
         if (!courseIds.isEmpty()) {
-            batchService.list(new LambdaQueryWrapper<SelectBatch>().in(SelectBatch::getCourseId, courseIds))
-                    .forEach(b -> batchCounts.merge(b.getCourseId(), 1L, Long::sum));
+            batchService.list(new LambdaQueryWrapper<SelectBatch>()
+                            .in(SelectBatch::getCourseId, courseIds)
+                            .orderByAsc(SelectBatch::getGrade)
+                            .orderByAsc(SelectBatch::getStartTime))
+                    .forEach(b -> batchMap.computeIfAbsent(b.getCourseId(), k -> new ArrayList<>()).add(b));
         }
 
         model.addAttribute("page", page);
         model.addAttribute("tab", tab);
-        model.addAttribute("batchCounts", batchCounts);
+        model.addAttribute("batchMap", batchMap);
         return "admin/course-list";
     }
 }

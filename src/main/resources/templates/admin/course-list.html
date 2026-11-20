@@ -4,14 +4,39 @@
     <meta charset="UTF-8">
     <title>课程管理</title>
     <style>
+        .toolbar { display: flex; justify-content: space-between; align-items: center; width: 90%; }
         .tabs a { margin-right: 16px; text-decoration: none; padding-bottom: 4px; }
         .tabs a.active { font-weight: bold; border-bottom: 2px solid #4a7bf7; }
-        table { border-collapse: collapse; width: 90%; margin-top: 12px; }
-        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
-        th { background: #f2f4f8; }
+        .tip { color: #666; font-size: 14px; }
+
+        details.course { width: 90%; border: 1px solid #ccc; border-radius: 8px;
+            padding: 0 16px; margin-top: 10px; }
+        details.course[open] { border-color: #4a7bf7; }
+
+        details.course summary { cursor: pointer; padding: 12px 0; display: flex;
+            align-items: center; gap: 16px; list-style: none; }
+        details.course summary::-webkit-details-marker { display: none; }
+        details.course summary:hover { background: #f5f8ff; }
+
+        /* 行首箭头：收起 ▶，展开后旋转成 ▼ */
+        details.course summary::before { content: '▶'; font-size: 12px; color: #4a7bf7;
+            transition: transform .15s; }
+        details.course[open] > summary::before { transform: rotate(90deg); }
+
+        /* 行尾文字提示 */
+        details.course summary .hint { margin-left: auto; font-size: 13px; color: #4a7bf7; }
+        details.course summary .hint::after { content: '点击展开'; }
+        details.course[open] > summary .hint::after { content: '点击收起'; }
+
+        .cname { font-weight: bold; min-width: 140px; }
+        .meta, .count { color: #555; }
         .tag { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
         .tag-pub { background: #e3f6e8; color: #1c7a3a; }
         .tag-draft { background: #fff1d6; color: #a16207; }
+        table { border-collapse: collapse; width: 100%; margin: 4px 0 14px; }
+        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
+        th { background: #f2f4f8; }
+        .empty { color: #888; }
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
     </style>
@@ -20,30 +45,47 @@
 <h2>课程管理</h2>
 <p><a th:href="@{/admin/index}">返回管理端首页</a></p>
 
-<div class="tabs">
-    <a th:href="@{/admin/course/list(status='all')}"       th:classappend="${tab == 'all'} ? 'active'">全部</a>
-    <a th:href="@{/admin/course/list(status='published')}" th:classappend="${tab == 'published'} ? 'active'">已发布</a>
-    <a th:href="@{/admin/course/list(status='draft')}"     th:classappend="${tab == 'draft'} ? 'active'">草稿箱</a>
+<div class="toolbar">
+    <div class="tabs">
+        <a th:href="@{/admin/course/list(status='all')}"       th:classappend="${tab == 'all'} ? 'active'">全部</a>
+        <a th:href="@{/admin/course/list(status='published')}" th:classappend="${tab == 'published'} ? 'active'">已发布</a>
+        <a th:href="@{/admin/course/list(status='draft')}"     th:classappend="${tab == 'draft'} ? 'active'">草稿箱</a>
+    </div>
+    <div>
+        <button type="button" onclick="toggleAll(true)">全部展开</button>
+        <button type="button" onclick="toggleAll(false)">全部收起</button>
+    </div>
 </div>
+
+<p class="tip">提示：点击任意课程所在的一行，可以展开查看它的开放批次；可以同时展开多门课，方便对比。</p>
 
 <p th:if="${page.records.isEmpty()}">这里还没有课程。</p>
 
-<table th:unless="${page.records.isEmpty()}">
-    <tr>
-        <th>ID</th><th>课程名称</th><th>教师</th><th>学分</th><th>状态</th><th>开放批次数</th>
-    </tr>
-    <tr th:each="c : ${page.records}">
-        <td th:text="${c.id}"></td>
-        <td th:text="${c.name}"></td>
-        <td th:text="${c.teacher}"></td>
-        <td th:text="${c.credit}"></td>
-        <td>
-            <span th:if="${c.status == 1}" class="tag tag-pub">已发布</span>
-            <span th:if="${c.status == 0}" class="tag tag-draft">草稿</span>
-        </td>
-        <td th:text="${batchCounts.getOrDefault(c.id, 0L)}"></td>
-    </tr>
-</table>
+<details class="course" th:each="c : ${page.records}" th:with="bs=${batchMap.get(c.id)}">
+    <summary>
+        <span class="cname" th:text="${c.name}"></span>
+        <span class="meta" th:text="${c.teacher} + ' · ' + ${c.credit} + ' 学分'"></span>
+        <span th:if="${c.status == 1}" class="tag tag-pub">已发布</span>
+        <span th:if="${c.status == 0}" class="tag tag-draft">草稿</span>
+        <span class="count" th:text="${bs == null ? 0 : bs.size()} + ' 个批次'"></span>
+        <span class="hint"></span>
+    </summary>
+
+    <p class="empty" th:if="${bs == null}">这门课还没有开放批次。</p>
+
+    <table th:unless="${bs == null}">
+        <tr>
+            <th>开放年级</th><th>轮次</th><th>开始时间</th><th>结束时间</th><th>剩余 / 总名额</th>
+        </tr>
+        <tr th:each="b : ${bs}">
+            <td th:text="${b.grade} + ' 级'"></td>
+            <td th:text="${b.roundName}"></td>
+            <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
+            <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
+            <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
+        </tr>
+    </table>
+</details>
 
 <div class="pager" th:unless="${page.records.isEmpty()}">
     <span>第 <span th:text="${page.current}"></span> / <span th:text="${page.pages}"></span> 页，
@@ -53,5 +95,14 @@
     <a th:if="${page.current < page.pages}"
        th:href="@{/admin/course/list(pageNum=${page.current + 1}, status=${tab})}">下一页</a>
 </div>
+
+<script>
+    // 把这一页所有课程的批次面板一起展开或收起
+    function toggleAll(open) {
+        document.querySelectorAll('details.course').forEach(function (d) {
+            d.open = open;
+        });
+    }
+</script>
 </body>
 </html>
