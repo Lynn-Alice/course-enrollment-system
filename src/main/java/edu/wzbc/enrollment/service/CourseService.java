@@ -4,4 +4,10 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import edu.wzbc.enrollment.entity.Course;
 
 public interface CourseService extends IService<Course> {
+
+    /** 校验课程字段是否合法：通过返回 null，不通过返回原因 */
+    String validate(Course course);
+
+    /** 新增课程，默认为草稿：成功返回 null，失败返回原因 */
+    String addDraft(Course course);
 }

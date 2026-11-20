@@ -44,6 +44,9 @@
 <body>
 <h2>课程管理</h2>
 <p><a th:href="@{/admin/index}">返回管理端首页</a></p>
+<p><a th:href="@{/admin/course/add}">＋ 新增课程</a></p>
+<p th:if="${msg}" th:text="${msg}"
+   style="width:90%; padding:8px 12px; background:#fff7e0; border:1px solid #f0d58a;"></p>
 
 <div class="toolbar">
     <div class="tabs">

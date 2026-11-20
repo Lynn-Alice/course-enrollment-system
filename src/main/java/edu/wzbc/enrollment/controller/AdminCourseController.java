@@ -10,8 +10,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,7 +36,6 @@ public class AdminCourseController {
     public String list(@RequestParam(defaultValue = "1") int pageNum,
                        @RequestParam(defaultValue = "all") String status,
                        Model model) {
-        // 1. 按状态筛选
         LambdaQueryWrapper<Course> wrapper = new LambdaQueryWrapper<Course>().orderByAsc(Course::getId);
         String tab = "all";
         if ("published".equals(status)) {
@@ -46,7 +47,6 @@ public class AdminCourseController {
         }
         Page<Course> page = courseService.page(new Page<>(pageNum, PAGE_SIZE), wrapper);
 
-        // 2. 一次查出这一页所有课程的批次，再按课程分组：课程id -> 它的批次列表
         Map<Long, List<SelectBatch>> batchMap = new HashMap<>();
         List<Long> courseIds = page.getRecords().stream().map(Course::getId).toList();
         if (!courseIds.isEmpty()) {
@@ -61,5 +61,23 @@ public class AdminCourseController {
         model.addAttribute("tab", tab);
         model.addAttribute("batchMap", batchMap);
         return "admin/course-list";
+    }
+
+    @GetMapping("/add")
+    public String addPage(Model model) {
+        model.addAttribute("course", new Course());
+        return "admin/course-form";
+    }
+
+    @PostMapping("/save")
+    public String save(Course course, Model model, RedirectAttributes ra) {
+        String error = courseService.addDraft(course);
+        if (error != null) {
+            model.addAttribute("error", error);
+            model.addAttribute("course", course);   // 把填过的内容带回去
+            return "admin/course-form";
+        }
+        ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已保存为草稿");
+        return "redirect:/admin/course/list?status=draft";
     }
 }
