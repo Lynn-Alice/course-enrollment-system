@@ -13,12 +13,15 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/admin/course")
 public class AdminCourseController {
+
+    private static final int PAGE_SIZE = 5;
 
     @Autowired
     private CourseService courseService;
@@ -27,17 +30,32 @@ public class AdminCourseController {
     private SelectBatchService batchService;
 
     @GetMapping("/list")
-    public String list(@RequestParam(defaultValue = "1") int pageNum, Model model) {
-        Page<Course> page = courseService.page(
-                new Page<>(pageNum, 5),
-                new LambdaQueryWrapper<Course>().orderByAsc(Course::getId));
+    public String list(@RequestParam(defaultValue = "1") int pageNum,
+                       @RequestParam(defaultValue = "all") String status,
+                       Model model) {
+        // 1. 按状态筛选：published 已发布，draft 草稿，其余都当作全部
+        LambdaQueryWrapper<Course> wrapper = new LambdaQueryWrapper<Course>().orderByAsc(Course::getId);
+        String tab = "all";
+        if ("published".equals(status)) {
+            wrapper.eq(Course::getStatus, 1);
+            tab = "published";
+        } else if ("draft".equals(status)) {
+            wrapper.eq(Course::getStatus, 0);
+            tab = "draft";
+        }
+        Page<Course> page = courseService.page(new Page<>(pageNum, PAGE_SIZE), wrapper);
 
-        // 一次查出所有批次，做成 编号 → 名称 的对照表
-        Map<Long, String> batchNames = batchService.list().stream()
-                .collect(Collectors.toMap(SelectBatch::getId, SelectBatch::getName));
+        // 2. 一次查出这一页所有课程的批次，在内存里按课程计数
+        Map<Long, Long> batchCounts = new HashMap<>();
+        List<Long> courseIds = page.getRecords().stream().map(Course::getId).toList();
+        if (!courseIds.isEmpty()) {
+            batchService.list(new LambdaQueryWrapper<SelectBatch>().in(SelectBatch::getCourseId, courseIds))
+                    .forEach(b -> batchCounts.merge(b.getCourseId(), 1L, Long::sum));
+        }
 
         model.addAttribute("page", page);
-        model.addAttribute("batchNames", batchNames);
+        model.addAttribute("tab", tab);
+        model.addAttribute("batchCounts", batchCounts);
         return "admin/course-list";
     }
 }

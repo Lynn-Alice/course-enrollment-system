@@ -4,9 +4,14 @@
     <meta charset="UTF-8">
     <title>课程管理</title>
     <style>
-        table { border-collapse: collapse; width: 90%; }
+        .tabs a { margin-right: 16px; text-decoration: none; padding-bottom: 4px; }
+        .tabs a.active { font-weight: bold; border-bottom: 2px solid #4a7bf7; }
+        table { border-collapse: collapse; width: 90%; margin-top: 12px; }
         th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
         th { background: #f2f4f8; }
+        .tag { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+        .tag-pub { background: #e3f6e8; color: #1c7a3a; }
+        .tag-draft { background: #fff1d6; color: #a16207; }
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
     </style>
@@ -15,29 +20,38 @@
 <h2>课程管理</h2>
 <p><a th:href="@{/admin/index}">返回管理端首页</a></p>
 
-<table>
+<div class="tabs">
+    <a th:href="@{/admin/course/list(status='all')}"       th:classappend="${tab == 'all'} ? 'active'">全部</a>
+    <a th:href="@{/admin/course/list(status='published')}" th:classappend="${tab == 'published'} ? 'active'">已发布</a>
+    <a th:href="@{/admin/course/list(status='draft')}"     th:classappend="${tab == 'draft'} ? 'active'">草稿箱</a>
+</div>
+
+<p th:if="${page.records.isEmpty()}">这里还没有课程。</p>
+
+<table th:unless="${page.records.isEmpty()}">
     <tr>
-        <th>ID</th><th>课程名称</th><th>教师</th><th>学分</th>
-        <th>容量</th><th>剩余名额</th><th>所属批次</th>
+        <th>ID</th><th>课程名称</th><th>教师</th><th>学分</th><th>状态</th><th>开放批次数</th>
     </tr>
     <tr th:each="c : ${page.records}">
         <td th:text="${c.id}"></td>
         <td th:text="${c.name}"></td>
         <td th:text="${c.teacher}"></td>
         <td th:text="${c.credit}"></td>
-        <td th:text="${c.capacity}"></td>
-        <td th:text="${c.stock}"></td>
-        <td th:text="${batchNames.get(c.batchId)}"></td>
+        <td>
+            <span th:if="${c.status == 1}" class="tag tag-pub">已发布</span>
+            <span th:if="${c.status == 0}" class="tag tag-draft">草稿</span>
+        </td>
+        <td th:text="${batchCounts.getOrDefault(c.id, 0L)}"></td>
     </tr>
 </table>
 
-<div class="pager">
+<div class="pager" th:unless="${page.records.isEmpty()}">
     <span>第 <span th:text="${page.current}"></span> / <span th:text="${page.pages}"></span> 页，
           共 <span th:text="${page.total}"></span> 条</span>
     <a th:if="${page.current > 1}"
-       th:href="@{/admin/course/list(pageNum=${page.current - 1})}">上一页</a>
+       th:href="@{/admin/course/list(pageNum=${page.current - 1}, status=${tab})}">上一页</a>
     <a th:if="${page.current < page.pages}"
-       th:href="@{/admin/course/list(pageNum=${page.current + 1})}">下一页</a>
+       th:href="@{/admin/course/list(pageNum=${page.current + 1}, status=${tab})}">下一页</a>
 </div>
 </body>
 </html>
