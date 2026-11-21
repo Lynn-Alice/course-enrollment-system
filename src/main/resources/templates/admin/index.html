@@ -10,6 +10,6 @@
 <ul>
     <li><a th:href="@{/admin/course/list}">课程管理</a></li>
 </ul>
-<a th:href="@{/logout}">退出登录</a>
+<a th:href="@{/logout}" onclick="try { sessionStorage.clear(); } catch (e) {}">退出登录</a>
 </body>
 </html>

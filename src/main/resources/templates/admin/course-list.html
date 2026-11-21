@@ -8,24 +8,23 @@
         .tabs a { margin-right: 16px; text-decoration: none; padding-bottom: 4px; }
         .tabs a.active { font-weight: bold; border-bottom: 2px solid #4a7bf7; }
         .tip { color: #666; font-size: 14px; }
+        .msg, .warn { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00;
+            padding: 8px 12px; border-radius: 6px; }
+        .msg { width: 90%; box-sizing: border-box; }
+        .warn { margin: 6px 0; }
 
         details.course { width: 90%; border: 1px solid #ccc; border-radius: 8px;
             padding: 0 16px; margin-top: 10px; }
         details.course[open] { border-color: #4a7bf7; }
-
-        details.course summary { cursor: pointer; padding: 12px 0; display: flex;
+        details.course > summary { cursor: pointer; padding: 12px 0; display: flex;
             align-items: center; gap: 16px; list-style: none; }
-        details.course summary::-webkit-details-marker { display: none; }
-        details.course summary:hover { background: #f5f8ff; }
-
-        /* 行首箭头：收起 ▶，展开后旋转成 ▼ */
-        details.course summary::before { content: '▶'; font-size: 12px; color: #4a7bf7;
+        details.course > summary::-webkit-details-marker { display: none; }
+        details.course > summary:hover { background: #f5f8ff; }
+        details.course > summary::before { content: '▶'; font-size: 12px; color: #4a7bf7;
             transition: transform .15s; }
         details.course[open] > summary::before { transform: rotate(90deg); }
-
-        /* 行尾文字提示 */
-        details.course summary .hint { margin-left: auto; font-size: 13px; color: #4a7bf7; }
-        details.course summary .hint::after { content: '点击展开'; }
+        details.course > summary .hint { margin-left: auto; font-size: 13px; color: #4a7bf7; }
+        details.course > summary .hint::after { content: '点击展开'; }
         details.course[open] > summary .hint::after { content: '点击收起'; }
 
         .cname { font-weight: bold; min-width: 140px; }
@@ -39,6 +38,18 @@
         .empty { color: #888; }
         .actions { margin: 4px 0 8px; }
         .actions a { font-size: 14px; }
+
+        details.addbox { margin: 4px 0 14px; border: 1px dashed #4a7bf7;
+            border-radius: 6px; padding: 0 12px; }
+        details.addbox > summary { cursor: pointer; padding: 8px 0; color: #4a7bf7; list-style: none; }
+        details.addbox > summary::-webkit-details-marker { display: none; }
+        details.addbox[open] > summary { border-bottom: 1px solid #e2e8f5; margin-bottom: 8px; }
+        .batchform { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end;
+            padding-bottom: 6px; }
+        .batchform label { display: flex; flex-direction: column; font-size: 14px; gap: 4px; }
+        .batchform input, .batchform select { padding: 6px; }
+        .bnote { color: #888; font-size: 13px; margin: 0 0 10px; }
+
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
     </style>
@@ -47,8 +58,7 @@
 <h2>课程管理</h2>
 <p><a th:href="@{/admin/index}">返回管理端首页</a></p>
 <p><a th:href="@{/admin/course/add}">＋ 新增课程</a></p>
-<p th:if="${msg}" th:text="${msg}"
-   style="width:90%; padding:8px 12px; background:#fff7e0; border:1px solid #f0d58a;"></p>
+<p class="msg" th:if="${msg}" th:text="${msg}"></p>
 
 <div class="toolbar">
     <div class="tabs">
@@ -66,7 +76,10 @@
 
 <p th:if="${page.records.isEmpty()}">这里还没有课程。</p>
 
-<details class="course" th:each="c : ${page.records}" th:with="bs=${batchMap.get(c.id)}">
+<details class="course" th:each="c : ${page.records}"
+         th:id="'course-' + ${c.id}"
+         th:open="${openCourseId != null and openCourseId == c.id}"
+         th:with="bs=${batchMap.get(c.id)}, f=${(openCourseId != null and openCourseId == c.id) ? batchForm : null}">
     <summary>
         <span class="cname" th:text="${c.name}"></span>
         <span class="meta" th:text="${c.teacher} + ' · ' + ${c.credit} + ' 学分'"></span>
@@ -75,6 +88,7 @@
         <span class="count" th:text="${bs == null ? 0 : bs.size()} + ' 个批次'"></span>
         <span class="hint"></span>
     </summary>
+
     <div class="actions">
         <a th:href="@{/admin/course/edit(id=${c.id})}">✎ 编辑课程</a>
     </div>
@@ -93,6 +107,53 @@
             <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
         </tr>
     </table>
+
+    <details class="addbox" th:open="${f != null}">
+        <summary>＋ 新增批次</summary>
+
+        <p class="warn" th:if="${f != null and batchError != null}" th:text="${batchError}"></p>
+
+        <form th:action="@{/admin/course/batch/save}" method="post" class="batchform" autocomplete="off">
+            <input type="hidden" name="courseId" th:value="${c.id}">
+            <input type="hidden" name="returnStatus" th:value="${tab}">
+            <input type="hidden" name="returnPage" th:value="${page.current}">
+
+            <label>开放年级
+                <select name="grade" required>
+                    <option value="">请选择</option>
+                    <option th:each="g : ${grades}" th:value="${g}" th:text="${g} + ' 级'"
+                            th:selected="${f != null and f.grade != null and f.grade == g}"></option>
+                </select>
+            </label>
+
+            <label>轮次
+                <select name="roundName" required>
+                    <option value="">请选择</option>
+                    <option th:each="r : ${rounds}" th:value="${r}" th:text="${r}"
+                            th:selected="${f != null and f.roundName == r}"></option>
+                </select>
+            </label>
+
+            <label>开始时间
+                <input type="datetime-local" name="startTime" required
+                       th:value="${f != null and f.startTime != null ? #temporals.format(f.startTime, 'yyyy-MM-dd') + 'T' + #temporals.format(f.startTime, 'HH:mm') : ''}">
+            </label>
+
+            <label>结束时间
+                <input type="datetime-local" name="endTime" required
+                       th:value="${f != null and f.endTime != null ? #temporals.format(f.endTime, 'yyyy-MM-dd') + 'T' + #temporals.format(f.endTime, 'HH:mm') : ''}">
+            </label>
+
+            <label>总名额
+                <input type="number" name="capacity" min="1" max="2000" required style="width:90px"
+                       th:value="${f != null ? f.capacity : ''}">
+            </label>
+
+            <button type="submit">提交</button>
+            <button type="button" class="cancel-batch">取消</button>
+        </form>
+        <p class="bnote">选好开始时间后，结束时间会自动填为 4 小时后，也可以手动修改。没提交的内容不会被保留，刷新页面会回到查看界面。</p>
+    </details>
 </details>
 
 <div class="pager" th:unless="${page.records.isEmpty()}">
@@ -104,12 +165,130 @@
        th:href="@{/admin/course/list(pageNum=${page.current + 1}, status=${tab})}">下一页</a>
 </div>
 
-<script>
-    // 把这一页所有课程的批次面板一起展开或收起
+<script th:inline="javascript">
+    var openId = /*[[${openCourseId}]]*/ null;
+    var hasBatchError = /*[[${batchError != null}]]*/ false;
+    var OPEN_KEY = 'ces:open';
+
+    // 清理上一版留下的本地暂存：没提交的内容不应该被保留
+    try {
+        Object.keys(sessionStorage).forEach(function (k) {
+            if (k.indexOf('ces:draft:') === 0) {
+                sessionStorage.removeItem(k);
+            }
+        });
+    } catch (e) {}
+
+    // ---------- 查看状态：哪些课程是展开的（只记这个，不记任何输入内容）----------
+    function loadOpen() {
+        try {
+            return new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY)) || []);
+        } catch (e) {
+            return new Set();
+        }
+    }
+    function saveOpen(s) {
+        try {
+            sessionStorage.setItem(OPEN_KEY, JSON.stringify(Array.from(s)));
+        } catch (e) {}
+    }
+
+    var openSet = loadOpen();
+    if (openId !== null) {                 // 刚提交过的那门课，保持展开
+        openSet.add('course-' + openId);
+        saveOpen(openSet);
+    }
+    document.querySelectorAll('details.course').forEach(function (d) {
+        if (openSet.has(d.id)) {
+            d.open = true;
+        }
+    });
+    // toggle 事件不会向上冒泡，所以在捕获阶段监听；只管课程这一层，不管"新增批次"的小面板
+    document.addEventListener('toggle', function (ev) {
+        var d = ev.target;
+        if (d && d.tagName === 'DETAILS' && d.classList.contains('course')) {
+            var s = loadOpen();
+            if (d.open) {
+                s.add(d.id);
+            } else {
+                s.delete(d.id);
+            }
+            saveOpen(s);
+        }
+    }, true);
+
     function toggleAll(open) {
         document.querySelectorAll('details.course').forEach(function (d) {
             d.open = open;
         });
+    }
+
+    // ---------- 新增批次表单：默认时间、结束时间自动填、取消 ----------
+    var DEFAULT_HOURS = 4;
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function fmt(d) {
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+            + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    function plusHours(value, h) {
+        var d = new Date(value);
+        d.setHours(d.getHours() + h);
+        return fmt(d);
+    }
+
+    document.querySelectorAll('form.batchform').forEach(function (form) {
+        var courseId = form.querySelector('[name=courseId]').value;
+        var s = form.querySelector('[name=startTime]');
+        var e = form.querySelector('[name=endTime]');
+        // 只有"刚提交出错、服务器带回内容"的那一次，才不套用默认值
+        var filledByServer = hasBatchError && String(openId) === courseId;
+
+        function setDefaults() {
+            var t = new Date();
+            t.setDate(t.getDate() + 1);
+            t.setHours(8, 0, 0, 0);
+            s.value = fmt(t);
+            e.value = plusHours(s.value, DEFAULT_HOURS);
+            delete e.dataset.manual;
+        }
+
+        if (filledByServer) {
+            e.dataset.manual = '1';        // 这是用户自己填的结束时间，不要被自动填写覆盖
+        } else {
+            setDefaults();                 // 始终从干净的默认值开始，不依赖浏览器可能"记住"的内容
+        }
+
+        s.addEventListener('change', function () {
+            if (s.value && e.dataset.manual !== '1') {
+                e.value = plusHours(s.value, DEFAULT_HOURS);
+            }
+        });
+        e.addEventListener('input', function () {
+            e.dataset.manual = '1';
+        });
+
+        // 取消：清空所有输入、去掉错误提示、收起小面板，回到查看界面
+        form.querySelector('.cancel-batch').addEventListener('click', function () {
+            form.querySelectorAll('select, input[type=number]').forEach(function (el) {
+                el.value = '';
+            });
+            setDefaults();
+            var box = form.closest('details.addbox');
+            var warn = box.querySelector('.warn');
+            if (warn) {
+                warn.remove();
+            }
+            box.open = false;
+        });
+    });
+
+    // ---------- 刚操作过的课程：滚动到它 ----------
+    if (openId !== null) {
+        var target = document.getElementById('course-' + openId);
+        if (target) {
+            target.scrollIntoView({ block: 'start' });
+        }
     }
 </script>
 </body>
