@@ -121,7 +121,26 @@ public class AdminCourseController {
         return "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
                 + "&pageNum=" + Math.max(returnPage, 1);
     }
+    // ---------- 批次：修改 ----------
 
+    @PostMapping("/batch/update")
+    public String updateBatch(SelectBatch batch,
+                              @RequestParam(defaultValue = "all") String returnStatus,
+                              @RequestParam(defaultValue = "1") int returnPage,
+                              RedirectAttributes ra) {
+        String error = batchService.updateBatch(batch);
+
+        ra.addFlashAttribute("openCourseId", batch.getCourseId());   // Service 里已经改成数据库里的课程 id
+        if (error == null) {
+            ra.addFlashAttribute("msg", "批次已更新");
+        } else {
+            ra.addFlashAttribute("editError", error);
+            ra.addFlashAttribute("editBatchId", batch.getId());
+            ra.addFlashAttribute("editForm", batch);                 // 一次性：只用于重定向后的第一次显示
+        }
+        return "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
+                + "&pageNum=" + Math.max(returnPage, 1);
+    }
     // ---------- 公共方法 ----------
 
     private String safeStatus(String status) {

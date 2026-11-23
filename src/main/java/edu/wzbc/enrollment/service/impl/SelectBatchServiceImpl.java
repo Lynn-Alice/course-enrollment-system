@@ -2,8 +2,10 @@ package edu.wzbc.enrollment.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import edu.wzbc.enrollment.entity.Enrollment;
 import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
+import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.SelectBatchService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,9 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
 
     @Autowired
     private CourseMapper courseMapper;
+
+    @Autowired
+    private EnrollmentMapper enrollmentMapper;
 
     @Override
     public List<String> allowedRounds() {
@@ -75,25 +80,9 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
         if (error != null) {
             return error;
         }
-
-        // 同一门课、同一年级、同一轮次只能有一个
-        long same = this.count(new LambdaQueryWrapper<SelectBatch>()
-                .eq(SelectBatch::getCourseId, b.getCourseId())
-                .eq(SelectBatch::getGrade, b.getGrade())
-                .eq(SelectBatch::getRoundName, b.getRoundName()));
-        if (same > 0) {
-            return b.getGrade() + " 级的“" + b.getRoundName() + "”已经存在";
-        }
-
-        // 同一门课、同一年级，时间段不能和已有批次重叠：
-        // 已有开始 < 新的结束，并且 已有结束 > 新的开始
-        long overlap = this.count(new LambdaQueryWrapper<SelectBatch>()
-                .eq(SelectBatch::getCourseId, b.getCourseId())
-                .eq(SelectBatch::getGrade, b.getGrade())
-                .lt(SelectBatch::getStartTime, b.getEndTime())
-                .gt(SelectBatch::getEndTime, b.getStartTime()));
-        if (overlap > 0) {
-            return "该年级的选课时间与已有批次重叠";
+        error = checkConflicts(b, null);
+        if (error != null) {
+            return error;
         }
 
         b.setId(null);                 // 不信任表单传来的 id
@@ -102,8 +91,95 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
             this.save(b);
         } catch (DuplicateKeyException e) {
             // 两个人同时添加时，数据库唯一索引兜底
-            return b.getGrade() + " 级的“" + b.getRoundName() + "”已经存在";
+            return conflictMessage(b);
         }
         return null;
+    }
+
+    @Override
+    public String updateBatch(SelectBatch b) {
+        if (b.getId() == null) {
+            return "该批次不存在，可能已被删除";
+        }
+        SelectBatch old = this.getById(b.getId());
+        if (old == null) {
+            return "该批次不存在，可能已被删除";
+        }
+        b.setCourseId(old.getCourseId());   // 所属课程以数据库为准，不信任表单
+
+        String error = validate(b);
+        if (error != null) {
+            return error;
+        }
+
+        // 已经有多少人选了这个批次
+        long enrolled = enrollmentMapper.selectCount(
+                new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getBatchId, b.getId()));
+        if (enrolled > 0 && (!old.getGrade().equals(b.getGrade())
+                || !old.getRoundName().equals(b.getRoundName()))) {
+            return "已有 " + enrolled + " 位学生选了这个批次，年级和轮次不能再修改";
+        }
+        if (b.getCapacity() < enrolled) {
+            return "已有 " + enrolled + " 位学生选了这个批次，总名额不能小于 " + enrolled;
+        }
+
+        error = checkConflicts(b, b.getId());   // 排除自己
+        if (error != null) {
+            return error;
+        }
+
+        try {
+            // 只更新这几项；剩余名额 = 总名额 - 已选人数，由代码算出来，不信任表单
+            // （以后选课功能和 Redis 库存做出来之后，这里要和它们同步，到时候再处理）
+            this.lambdaUpdate()
+                    .eq(SelectBatch::getId, b.getId())
+                    .set(SelectBatch::getGrade, b.getGrade())
+                    .set(SelectBatch::getRoundName, b.getRoundName())
+                    .set(SelectBatch::getStartTime, b.getStartTime())
+                    .set(SelectBatch::getEndTime, b.getEndTime())
+                    .set(SelectBatch::getCapacity, b.getCapacity())
+                    .set(SelectBatch::getStock, b.getCapacity() - (int) enrolled)
+                    .update();
+        } catch (DuplicateKeyException e) {
+            return conflictMessage(b);
+        }
+        return null;
+    }
+
+    /**
+     * 新增和修改共用的两条业务规则：
+     * 1. 同一门课、同一年级、同一轮次只能有一个
+     * 2. 同一门课、同一年级，时间段不能和已有批次重叠
+     * excludeId 不为空时，排除这个批次自己（修改时用）
+     */
+    private String checkConflicts(SelectBatch b, Long excludeId) {
+        LambdaQueryWrapper<SelectBatch> same = new LambdaQueryWrapper<SelectBatch>()
+                .eq(SelectBatch::getCourseId, b.getCourseId())
+                .eq(SelectBatch::getGrade, b.getGrade())
+                .eq(SelectBatch::getRoundName, b.getRoundName());
+        if (excludeId != null) {
+            same.ne(SelectBatch::getId, excludeId);
+        }
+        if (this.count(same) > 0) {
+            return conflictMessage(b);
+        }
+
+        // 两个时间段重叠：已有的开始 < 新的结束，并且 已有的结束 > 新的开始
+        LambdaQueryWrapper<SelectBatch> overlap = new LambdaQueryWrapper<SelectBatch>()
+                .eq(SelectBatch::getCourseId, b.getCourseId())
+                .eq(SelectBatch::getGrade, b.getGrade())
+                .lt(SelectBatch::getStartTime, b.getEndTime())
+                .gt(SelectBatch::getEndTime, b.getStartTime());
+        if (excludeId != null) {
+            overlap.ne(SelectBatch::getId, excludeId);
+        }
+        if (this.count(overlap) > 0) {
+            return "该年级的选课时间与已有批次重叠";
+        }
+        return null;
+    }
+
+    private String conflictMessage(SelectBatch b) {
+        return b.getGrade() + " 级的“" + b.getRoundName() + "”已经存在";
     }
 }

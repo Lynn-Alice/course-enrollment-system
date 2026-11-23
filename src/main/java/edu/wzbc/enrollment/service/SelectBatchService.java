@@ -18,4 +18,7 @@ public interface SelectBatchService extends IService<SelectBatch> {
 
     /** 新增批次：成功返回 null，失败返回原因 */
     String addBatch(SelectBatch batch);
+
+    /** 修改批次：成功返回 null，失败返回原因 */
+    String updateBatch(SelectBatch batch);
 }

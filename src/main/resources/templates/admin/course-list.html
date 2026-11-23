@@ -35,6 +35,9 @@
         table { border-collapse: collapse; width: 100%; margin: 4px 0 14px; }
         th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
         th { background: #f2f4f8; }
+        tr[hidden] { display: none; }
+        tr.edit-row td { background: #f7faff; }
+        tr.edit-row select, tr.edit-row input { padding: 4px; }
         .empty { color: #888; }
         .actions { margin: 4px 0 8px; }
         .actions a { font-size: 14px; }
@@ -95,18 +98,74 @@
 
     <p class="empty" th:if="${bs == null}">这门课还没有开放批次。</p>
 
+    <p class="warn" th:if="${editError != null and openCourseId != null and openCourseId == c.id}"
+       th:text="${editError}"></p>
+
     <table th:unless="${bs == null}">
         <tr>
-            <th>开放年级</th><th>轮次</th><th>开始时间</th><th>结束时间</th><th>剩余 / 总名额</th>
+            <th>开放年级</th><th>轮次</th><th>开始时间</th><th>结束时间</th><th>剩余 / 总名额</th><th>操作</th>
         </tr>
-        <tr th:each="b : ${bs}">
-            <td th:text="${b.grade} + ' 级'"></td>
-            <td th:text="${b.roundName}"></td>
-            <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
-            <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
-            <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
-        </tr>
+
+        <th:block th:each="b : ${bs}"
+                  th:with="ef=${(editBatchId != null and editBatchId == b.id) ? editForm : null}, v=${ef != null ? ef : b}">
+            <!-- 查看行 -->
+            <tr th:id="'brow-' + ${b.id}" th:hidden="${ef != null}">
+                <td th:text="${b.grade} + ' 级'"></td>
+                <td th:text="${b.roundName}"></td>
+                <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
+                <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
+                <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
+                <td><button type="button" class="edit-btn" th:attr="data-batch=${b.id}">修改</button></td>
+            </tr>
+
+            <!-- 编辑行：平时隐藏；输入框通过 form 属性归属到下面那个看不见的表单 -->
+            <tr class="edit-row" th:id="'erow-' + ${b.id}" th:hidden="${ef == null}"
+                th:attr="data-from-error=${ef != null ? '1' : '0'}">
+                <td>
+                    <select name="grade" required autocomplete="off" th:attr="form=${'eform-' + b.id}">
+                        <option value="">请选择</option>
+                        <option th:each="g : ${grades}" th:value="${g}" th:text="${g} + ' 级'"
+                                th:selected="${v.grade != null and v.grade == g}"></option>
+                    </select>
+                </td>
+                <td>
+                    <select name="roundName" required autocomplete="off" th:attr="form=${'eform-' + b.id}">
+                        <option value="">请选择</option>
+                        <option th:each="r : ${rounds}" th:value="${r}" th:text="${r}"
+                                th:selected="${v.roundName == r}"></option>
+                    </select>
+                </td>
+                <td>
+                    <input type="datetime-local" name="startTime" required autocomplete="off"
+                           th:attr="form=${'eform-' + b.id}"
+                           th:value="${v.startTime != null ? #temporals.format(v.startTime, 'yyyy-MM-dd') + 'T' + #temporals.format(v.startTime, 'HH:mm') : ''}">
+                </td>
+                <td>
+                    <input type="datetime-local" name="endTime" required autocomplete="off"
+                           th:attr="form=${'eform-' + b.id}"
+                           th:value="${v.endTime != null ? #temporals.format(v.endTime, 'yyyy-MM-dd') + 'T' + #temporals.format(v.endTime, 'HH:mm') : ''}">
+                </td>
+                <td>
+                    <input type="number" name="capacity" min="1" max="2000" required autocomplete="off"
+                           style="width:80px" placeholder="总名额"
+                           th:attr="form=${'eform-' + b.id}" th:value="${v.capacity}">
+                </td>
+                <td>
+                    <button type="submit" th:attr="form=${'eform-' + b.id}">提交</button>
+                    <button type="button" class="cancel-edit" th:attr="data-batch=${b.id}">取消</button>
+                </td>
+            </tr>
+        </th:block>
     </table>
+
+    <!-- 每个批次一个看不见的表单，只负责携带隐藏字段并提交 -->
+    <form th:each="b : ${bs}" th:id="'eform-' + ${b.id}" class="eform" method="post"
+          th:action="@{/admin/course/batch/update}" autocomplete="off" style="display:none">
+        <input type="hidden" name="id" th:value="${b.id}">
+        <input type="hidden" name="courseId" th:value="${c.id}">
+        <input type="hidden" name="returnStatus" th:value="${tab}">
+        <input type="hidden" name="returnPage" th:value="${page.current}">
+    </form>
 
     <details class="addbox" th:open="${f != null}">
         <summary>＋ 新增批次</summary>
@@ -170,7 +229,7 @@
     var hasBatchError = /*[[${batchError != null}]]*/ false;
     var OPEN_KEY = 'ces:open';
 
-    // 清理上一版留下的本地暂存：没提交的内容不应该被保留
+    // 清理旧版本留下的本地暂存：没提交的内容不应该被保留
     try {
         Object.keys(sessionStorage).forEach(function (k) {
             if (k.indexOf('ces:draft:') === 0) {
@@ -194,7 +253,7 @@
     }
 
     var openSet = loadOpen();
-    if (openId !== null) {                 // 刚提交过的那门课，保持展开
+    if (openId !== null) {
         openSet.add('course-' + openId);
         saveOpen(openSet);
     }
@@ -203,7 +262,6 @@
             d.open = true;
         }
     });
-    // toggle 事件不会向上冒泡，所以在捕获阶段监听；只管课程这一层，不管"新增批次"的小面板
     document.addEventListener('toggle', function (ev) {
         var d = ev.target;
         if (d && d.tagName === 'DETAILS' && d.classList.contains('course')) {
@@ -241,7 +299,6 @@
         var courseId = form.querySelector('[name=courseId]').value;
         var s = form.querySelector('[name=startTime]');
         var e = form.querySelector('[name=endTime]');
-        // 只有"刚提交出错、服务器带回内容"的那一次，才不套用默认值
         var filledByServer = hasBatchError && String(openId) === courseId;
 
         function setDefaults() {
@@ -254,9 +311,10 @@
         }
 
         if (filledByServer) {
-            e.dataset.manual = '1';        // 这是用户自己填的结束时间，不要被自动填写覆盖
+            e.dataset.manual = '1';
         } else {
-            setDefaults();                 // 始终从干净的默认值开始，不依赖浏览器可能"记住"的内容
+            form.reset();      // 先清掉浏览器可能"记住"的内容
+            setDefaults();
         }
 
         s.addEventListener('change', function () {
@@ -268,7 +326,6 @@
             e.dataset.manual = '1';
         });
 
-        // 取消：清空所有输入、去掉错误提示、收起小面板，回到查看界面
         form.querySelector('.cancel-batch').addEventListener('click', function () {
             form.querySelectorAll('select, input[type=number]').forEach(function (el) {
                 el.value = '';
@@ -280,6 +337,36 @@
                 warn.remove();
             }
             box.open = false;
+        });
+    });
+
+    // ---------- 修改批次：这一行原地变成输入框 ----------
+    // 编辑状态只存在于当前这个页面里，不保存到任何地方，所以刷新就会回到查看状态
+    document.querySelectorAll('form.eform').forEach(function (f) {
+        f.reset();             // 防止浏览器在刷新时"记住"没提交的修改
+    });
+
+    document.querySelectorAll('.edit-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var id = btn.dataset.batch;
+            document.getElementById('brow-' + id).hidden = true;
+            document.getElementById('erow-' + id).hidden = false;
+        });
+    });
+
+    document.querySelectorAll('.cancel-edit').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var id = btn.dataset.batch;
+            var erow = document.getElementById('erow-' + id);
+            if (erow.dataset.fromError === '1') {
+                // 这一行是"提交出错后服务器带回来的内容"，取消就直接重新读取页面，
+                // 一次性的提示和内容已经用完了，回来的就是数据库里的原值
+                location.reload();
+                return;
+            }
+            document.getElementById('eform-' + id).reset();   // 输入框恢复成原来的值
+            erow.hidden = true;
+            document.getElementById('brow-' + id).hidden = false;
         });
     });
 
