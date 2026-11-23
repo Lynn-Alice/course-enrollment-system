@@ -21,4 +21,7 @@ public interface SelectBatchService extends IService<SelectBatch> {
 
     /** 修改批次：成功返回 null，失败返回原因 */
     String updateBatch(SelectBatch batch);
+
+    /** 删除批次：已有人选了不能删。成功返回 null，失败返回原因 */
+    String deleteBatch(Long id);
 }

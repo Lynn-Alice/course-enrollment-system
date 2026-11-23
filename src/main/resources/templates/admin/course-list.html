@@ -53,6 +53,7 @@
         .batchform input, .batchform select { padding: 6px; }
         .bnote { color: #888; font-size: 13px; margin: 0 0 10px; }
 
+        .del-btn { color: #c0392b; margin-left: 6px; }
         .pager { margin-top: 16px; }
         .pager a { margin: 0 8px; }
     </style>
@@ -100,6 +101,8 @@
 
     <p class="warn" th:if="${editError != null and openCourseId != null and openCourseId == c.id}"
        th:text="${editError}"></p>
+    <p class="warn" th:if="${deleteError != null and openCourseId != null and openCourseId == c.id}"
+       th:text="${deleteError}"></p>
 
     <table th:unless="${bs == null}">
         <tr>
@@ -115,7 +118,12 @@
                 <td th:text="${#temporals.format(b.startTime, 'yyyy-MM-dd HH:mm')}"></td>
                 <td th:text="${#temporals.format(b.endTime, 'yyyy-MM-dd HH:mm')}"></td>
                 <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
-                <td><button type="button" class="edit-btn" th:attr="data-batch=${b.id}">修改</button></td>
+                <td>
+                    <button type="button" class="edit-btn" th:attr="data-batch=${b.id}">修改</button>
+                    <!-- 提交按钮通过 form 属性归属到下面那个看不见的删除表单；点击先弹确认框 -->
+                    <button type="submit" class="del-btn"
+                            th:attr="form=${'dform-' + b.id},data-msg=${'确定删除 ' + b.grade + ' 级“' + b.roundName + '”批次吗？删除后无法恢复。' + (bs.size() == 1 and c.status == 1 ? '这是该课程的最后一个批次，删除后课程会自动取消发布，回到草稿箱。' : '')}">删除</button>
+                </td>
             </tr>
 
             <!-- 编辑行：平时隐藏；输入框通过 form 属性归属到下面那个看不见的表单 -->
@@ -163,6 +171,14 @@
           th:action="@{/admin/course/batch/update}" autocomplete="off" style="display:none">
         <input type="hidden" name="id" th:value="${b.id}">
         <input type="hidden" name="courseId" th:value="${c.id}">
+        <input type="hidden" name="returnStatus" th:value="${tab}">
+        <input type="hidden" name="returnPage" th:value="${page.current}">
+    </form>
+
+    <!-- 每个批次一个看不见的删除表单 -->
+    <form th:each="b : ${bs}" th:id="'dform-' + ${b.id}" class="dform" method="post"
+          th:action="@{/admin/course/batch/delete}" style="display:none">
+        <input type="hidden" name="id" th:value="${b.id}">
         <input type="hidden" name="returnStatus" th:value="${tab}">
         <input type="hidden" name="returnPage" th:value="${page.current}">
     </form>
@@ -367,6 +383,15 @@
             document.getElementById('eform-' + id).reset();   // 输入框恢复成原来的值
             erow.hidden = true;
             document.getElementById('brow-' + id).hidden = false;
+        });
+    });
+
+    // ---------- 删除批次：先弹确认框，点"取消"就不提交 ----------
+    document.querySelectorAll('.del-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+            if (!confirm(btn.dataset.msg)) {
+                ev.preventDefault();
+            }
         });
     });
 

@@ -1,7 +1,9 @@
 package edu.wzbc.enrollment.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import edu.wzbc.enrollment.entity.Course;
 import edu.wzbc.enrollment.entity.Enrollment;
 import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
@@ -9,8 +11,10 @@ import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.SelectBatchService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -142,6 +146,41 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
                     .update();
         } catch (DuplicateKeyException e) {
             return conflictMessage(b);
+        }
+        return null;
+    }
+
+    @Override
+    @Transactional   // 删批次和"课程回草稿箱"要么一起成功，要么一起不做
+    public String deleteBatch(Long id) {
+        SelectBatch old = (id == null) ? null : this.getById(id);
+        if (old == null) {
+            return "该批次不存在，可能已被删除";
+        }
+
+        // 第一道防线：先数一数有多少人选了这个批次，给用户一个看得懂的提示
+        long enrolled = enrollmentMapper.selectCount(
+                new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getBatchId, id));
+        if (enrolled > 0) {
+            return "已有 " + enrolled + " 位学生选了这个批次，不能删除";
+        }
+
+        try {
+            // （以后批次发布并预热进 Redis 之后，删除时还要清掉对应的 Redis 键，到时候再处理）
+            this.removeById(id);
+        } catch (DataIntegrityViolationException e) {
+            // 第二道防线：检查之后、删除之前恰好有人选上了，数据库外键会拒绝这次删除
+            return "该批次刚刚被学生选了，不能删除";
+        }
+
+        // 这门课的批次被删完了：自动取消发布，回到草稿箱，免得学生看到一门没有可选批次的课程
+        long left = this.count(new LambdaQueryWrapper<SelectBatch>()
+                .eq(SelectBatch::getCourseId, old.getCourseId()));
+        if (left == 0) {
+            courseMapper.update(null, new LambdaUpdateWrapper<Course>()
+                    .eq(Course::getId, old.getCourseId())
+                    .eq(Course::getStatus, 1)      // 只有已发布的课程才需要改
+                    .set(Course::getStatus, 0));
         }
         return null;
     }

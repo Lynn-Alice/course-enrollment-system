@@ -121,6 +121,7 @@ public class AdminCourseController {
         return "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
                 + "&pageNum=" + Math.max(returnPage, 1);
     }
+
     // ---------- 批次：修改 ----------
 
     @PostMapping("/batch/update")
@@ -141,6 +142,44 @@ public class AdminCourseController {
         return "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
                 + "&pageNum=" + Math.max(returnPage, 1);
     }
+
+    // ---------- 批次：删除 ----------
+
+    @PostMapping("/batch/delete")
+    public String deleteBatch(@RequestParam Long id,
+                              @RequestParam(defaultValue = "all") String returnStatus,
+                              @RequestParam(defaultValue = "1") int returnPage,
+                              RedirectAttributes ra) {
+        String backUrl = "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
+                + "&pageNum=" + Math.max(returnPage, 1);
+
+        // 所属课程以数据库为准；删掉之后就查不到了，所以要在删除之前先查出来
+        SelectBatch old = batchService.getById(id);
+        if (old == null) {
+            ra.addFlashAttribute("msg", "该批次不存在，可能已被删除");
+            return backUrl;
+        }
+
+        // 删除之前先记下：这门课是不是已发布（删完最后一个批次，已发布的课程会被自动取消发布）
+        Course before = courseService.getById(old.getCourseId());
+        boolean wasPublished = before != null && Integer.valueOf(1).equals(before.getStatus());
+
+        String error = batchService.deleteBatch(id);
+        ra.addFlashAttribute("openCourseId", old.getCourseId());   // 让这门课保持展开
+        if (error == null) {
+            Course after = courseService.getById(old.getCourseId());
+            if (wasPublished && after != null && Integer.valueOf(0).equals(after.getStatus())) {
+                ra.addFlashAttribute("msg", "批次已删除。《" + after.getName()
+                        + "》已没有开放批次，已自动取消发布，回到草稿箱");
+            } else {
+                ra.addFlashAttribute("msg", "批次已删除");
+            }
+        } else {
+            ra.addFlashAttribute("deleteError", error);            // 一次性：刷新就消失
+        }
+        return backUrl;
+    }
+
     // ---------- 公共方法 ----------
 
     private String safeStatus(String status) {
