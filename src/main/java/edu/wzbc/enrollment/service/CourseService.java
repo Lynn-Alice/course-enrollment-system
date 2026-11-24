@@ -13,4 +13,7 @@ public interface CourseService extends IService<Course> {
 
     /** 修改课程基本信息（名称、教师、学分），不改状态：成功返回 null，失败返回原因 */
     String updateInfo(Course course);
+
+    /** 删除课程：下面还有批次不能删。成功返回 null，失败返回原因 */
+    String deleteCourse(Long id);
 }

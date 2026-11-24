@@ -3,8 +3,12 @@ package edu.wzbc.enrollment.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.wzbc.enrollment.entity.Course;
+import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
+import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.CourseService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -15,6 +19,10 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
 
     // 表里学分的类型是 DECIMAL(2,1)，最大只能存 9.9
     private static final BigDecimal MAX_CREDIT = new BigDecimal("9.9");
+
+    // 这里直接用 Mapper 数批次，不注入 SelectBatchService，避免两个 Service 互相依赖
+    @Autowired
+    private SelectBatchMapper batchMapper;
 
     @Override
     public String validate(Course c) {
@@ -77,6 +85,28 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
                 .set(Course::getTeacher, c.getTeacher())
                 .set(Course::getCredit, c.getCredit())
                 .update();
+        return null;
+    }
+
+    @Override
+    public String deleteCourse(Long id) {
+        if (id == null || this.getById(id) == null) {
+            return "该课程不存在，可能已被删除";
+        }
+
+        // 第一道防线：先数一数这门课下面有几个批次，给用户一个看得懂的提示
+        long batches = batchMapper.selectCount(
+                new LambdaQueryWrapper<SelectBatch>().eq(SelectBatch::getCourseId, id));
+        if (batches > 0) {
+            return "这门课下面还有 " + batches + " 个批次，请先删除它们再删除课程";
+        }
+
+        try {
+            this.removeById(id);
+        } catch (DataIntegrityViolationException e) {
+            // 第二道防线：检查之后、删除之前恰好有人给它加了批次，数据库外键会拒绝这次删除
+            return "这门课刚刚被添加了批次或选课记录，不能删除，请刷新页面后重试";
+        }
         return null;
     }
 

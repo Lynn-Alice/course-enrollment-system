@@ -41,6 +41,8 @@
         .empty { color: #888; }
         .actions { margin: 4px 0 8px; }
         .actions a { font-size: 14px; }
+        .actions form { display: inline; margin-left: 14px; }
+        .del-course-btn { color: #c0392b; }
 
         details.addbox { margin: 4px 0 14px; border: 1px dashed #4a7bf7;
             border-radius: 6px; padding: 0 12px; }
@@ -95,10 +97,19 @@
 
     <div class="actions">
         <a th:href="@{/admin/course/edit(id=${c.id})}">✎ 编辑课程</a>
+        <form th:action="@{/admin/course/delete}" method="post">
+            <input type="hidden" name="id" th:value="${c.id}">
+            <input type="hidden" name="returnStatus" th:value="${tab}">
+            <input type="hidden" name="returnPage" th:value="${page.current}">
+            <button type="submit" class="del-course-btn"
+                    th:attr="data-msg=${'确定删除课程《' + c.name + '》吗？删除后无法恢复。'}">✕ 删除课程</button>
+        </form>
     </div>
 
     <p class="empty" th:if="${bs == null}">这门课还没有开放批次。</p>
 
+    <p class="warn" th:if="${courseDeleteError != null and openCourseId != null and openCourseId == c.id}"
+       th:text="${courseDeleteError}"></p>
     <p class="warn" th:if="${editError != null and openCourseId != null and openCourseId == c.id}"
        th:text="${editError}"></p>
     <p class="warn" th:if="${deleteError != null and openCourseId != null and openCourseId == c.id}"
@@ -386,8 +397,8 @@
         });
     });
 
-    // ---------- 删除批次：先弹确认框，点"取消"就不提交 ----------
-    document.querySelectorAll('.del-btn').forEach(function (btn) {
+    // ---------- 删除批次、删除课程：先弹确认框，点"取消"就不提交 ----------
+    document.querySelectorAll('.del-btn, .del-course-btn').forEach(function (btn) {
         btn.addEventListener('click', function (ev) {
             if (!confirm(btn.dataset.msg)) {
                 ev.preventDefault();

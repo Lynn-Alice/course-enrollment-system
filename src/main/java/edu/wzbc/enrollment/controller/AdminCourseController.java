@@ -101,6 +101,30 @@ public class AdminCourseController {
         return "redirect:/admin/course/list";
     }
 
+    // ---------- 课程：删除 ----------
+
+    @PostMapping("/delete")
+    public String deleteCourse(@RequestParam Long id,
+                               @RequestParam(defaultValue = "all") String returnStatus,
+                               @RequestParam(defaultValue = "1") int returnPage,
+                               RedirectAttributes ra) {
+        // 删掉之后就查不到名字了，所以要在删除之前先查出来
+        Course course = courseService.getById(id);
+        if (course == null) {
+            ra.addFlashAttribute("msg", "该课程不存在，可能已被删除");
+            return backToList(returnStatus, returnPage);
+        }
+
+        String error = courseService.deleteCourse(id);
+        if (error != null) {
+            ra.addFlashAttribute("openCourseId", id);              // 课程还在，保持展开，提示就在眼前
+            ra.addFlashAttribute("courseDeleteError", error);      // 一次性：刷新就消失
+        } else {
+            ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已删除");
+        }
+        return backToList(returnStatus, returnPage);
+    }
+
     // ---------- 批次：新增 ----------
 
     @PostMapping("/batch/save")
@@ -150,14 +174,11 @@ public class AdminCourseController {
                               @RequestParam(defaultValue = "all") String returnStatus,
                               @RequestParam(defaultValue = "1") int returnPage,
                               RedirectAttributes ra) {
-        String backUrl = "redirect:/admin/course/list?status=" + safeStatus(returnStatus)
-                + "&pageNum=" + Math.max(returnPage, 1);
-
         // 所属课程以数据库为准；删掉之后就查不到了，所以要在删除之前先查出来
         SelectBatch old = batchService.getById(id);
         if (old == null) {
             ra.addFlashAttribute("msg", "该批次不存在，可能已被删除");
-            return backUrl;
+            return backToList(returnStatus, returnPage);
         }
 
         // 删除之前先记下：这门课是不是已发布（删完最后一个批次，已发布的课程会被自动取消发布）
@@ -177,13 +198,31 @@ public class AdminCourseController {
         } else {
             ra.addFlashAttribute("deleteError", error);            // 一次性：刷新就消失
         }
-        return backUrl;
+        return backToList(returnStatus, returnPage);
     }
 
     // ---------- 公共方法 ----------
 
     private String safeStatus(String status) {
         return List.of("all", "published", "draft").contains(status) ? status : "all";
+    }
+
+    /**
+     * 回到列表页。课程被删掉或换了标签之后，原来的页码可能已经没有内容了
+     * （比如第 2 页只剩一门课，把它删了），所以先算出现在一共有几页，页码不能超过最后一页。
+     */
+    private String backToList(String status, int pageNum) {
+        String tab = safeStatus(status);
+        LambdaQueryWrapper<Course> w = new LambdaQueryWrapper<>();
+        if ("published".equals(tab)) {
+            w.eq(Course::getStatus, 1);
+        } else if ("draft".equals(tab)) {
+            w.eq(Course::getStatus, 0);
+        }
+        long total = courseService.count(w);
+        long pages = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+        long safePage = Math.min(Math.max(pageNum, 1), pages);
+        return "redirect:/admin/course/list?status=" + tab + "&pageNum=" + safePage;
     }
 
     /** 列表页需要的数据：课程分页、批次分组、下拉框选项 */
