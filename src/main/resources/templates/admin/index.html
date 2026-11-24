@@ -6,10 +6,14 @@
 </head>
 <body>
 <h2>管理端首页</h2>
-<p>欢迎你，<span th:text="${session.loginUser.name}"></span></p>
+<p>欢迎你，<span th:text="${currentUser.name}"></span></p>
 <ul>
     <li><a th:href="@{/admin/course/list}">课程管理</a></li>
 </ul>
-<a th:href="@{/logout}" onclick="try { sessionStorage.clear(); } catch (e) {}">退出登录</a>
+<!-- 退出登录要用 POST 表单，th:action 会自动带上 CSRF 令牌 -->
+<form th:action="@{/logout}" method="post" style="display:inline"
+      onsubmit="try { sessionStorage.clear(); } catch (e) {}">
+    <button type="submit">退出登录</button>
+</form>
 </body>
 </html>

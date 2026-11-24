@@ -6,8 +6,11 @@
 </head>
 <body>
 <h2>学生端首页</h2>
-<p>欢迎你，<span th:text="${session.loginUser.name}"></span>
-    （<span th:text="${session.loginUser.grade}"></span> 级）</p>
-<a th:href="@{/logout}">退出登录</a>
+<p>欢迎你，<span th:text="${currentUser.name}"></span>
+    （<span th:text="${currentUser.grade}"></span> 级）</p>
+<form th:action="@{/logout}" method="post" style="display:inline"
+      onsubmit="try { sessionStorage.clear(); } catch (e) {}">
+    <button type="submit">退出登录</button>
+</form>
 </body>
 </html>
