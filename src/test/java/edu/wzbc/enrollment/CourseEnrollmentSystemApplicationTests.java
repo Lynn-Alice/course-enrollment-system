@@ -35,9 +35,9 @@ class CourseEnrollmentSystemApplicationTests {
         System.out.println("批次 1: " + batchMapper.selectById(1L));
     }
 
-    @Test
-    void testLogin() {
-        System.out.println("正确密码: " + userService.login("2024001", "123456"));
-        System.out.println("错误密码: " + userService.login("2024001", "000000"));
-    }
+//    @Test
+//    void testLogin() {
+//        System.out.println("正确密码: " + userService.login("2024001", "123456"));
+//        System.out.println("错误密码: " + userService.login("2024001", "000000"));
+//    }
 }

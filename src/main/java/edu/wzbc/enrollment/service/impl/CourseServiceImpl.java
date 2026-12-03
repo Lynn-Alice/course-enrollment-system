@@ -3,8 +3,10 @@ package edu.wzbc.enrollment.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.wzbc.enrollment.entity.Course;
+import edu.wzbc.enrollment.entity.Enrollment;
 import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
+import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.CourseService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
@@ -20,9 +24,12 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
     // 表里学分的类型是 DECIMAL(2,1)，最大只能存 9.9
     private static final BigDecimal MAX_CREDIT = new BigDecimal("9.9");
 
-    // 这里直接用 Mapper 数批次，不注入 SelectBatchService，避免两个 Service 互相依赖
+    // 这里直接用 Mapper 数批次和选课记录，不注入 SelectBatchService，避免两个 Service 互相依赖
     @Autowired
     private SelectBatchMapper batchMapper;
+
+    @Autowired
+    private EnrollmentMapper enrollmentMapper;
 
     @Override
     public String validate(Course c) {
@@ -107,6 +114,77 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             // 第二道防线：检查之后、删除之前恰好有人给它加了批次，数据库外键会拒绝这次删除
             return "这门课刚刚被添加了批次或选课记录，不能删除，请刷新页面后重试";
         }
+        return null;
+    }
+
+    @Override
+    public String publishCourse(Long id) {
+        Course course = (id == null) ? null : this.getById(id);
+        if (course == null) {
+            return "该课程不存在，可能已被删除";
+        }
+        if (!Integer.valueOf(0).equals(course.getStatus())) {
+            return "这门课已经是发布状态";
+        }
+
+        // 规则一：至少有一个批次（和"删完批次自动回草稿箱"呼应：已发布的课程一定有批次）
+        List<SelectBatch> batches = batchMapper.selectList(
+                new LambdaQueryWrapper<SelectBatch>().eq(SelectBatch::getCourseId, id));
+        if (batches.isEmpty()) {
+            return "这门课还没有批次，请先添加至少一个批次再发布";
+        }
+
+        // 规则二：每个批次的结束时间都要晚于现在，否则发布出去学生也选不了
+        LocalDateTime now = LocalDateTime.now();
+        List<String> expired = batches.stream()
+                .filter(b -> !b.getEndTime().isAfter(now))
+                .map(b -> b.getGrade() + " 级“" + b.getRoundName() + "”")
+                .toList();
+        if (!expired.isEmpty()) {
+            return "以下批次的结束时间已经过去，请修改或删除后再发布：" + String.join("、", expired);
+        }
+
+        // 只有"现在还是草稿"才改成已发布，防止两个管理员同时操作
+        boolean ok = this.lambdaUpdate()
+                .eq(Course::getId, id)
+                .eq(Course::getStatus, 0)
+                .set(Course::getStatus, 1)
+                .update();
+        if (!ok) {
+            return "发布失败，这门课的状态刚刚被改动过，请刷新页面后重试";
+        }
+
+        // TODO（装好 Redis 之后补）：在这里把每个批次的名额预热进 Redis，键是 batch:stock:{批次id}
+        return null;
+    }
+
+    @Override
+    public String unpublishCourse(Long id) {
+        Course course = (id == null) ? null : this.getById(id);
+        if (course == null) {
+            return "该课程不存在，可能已被删除";
+        }
+        if (!Integer.valueOf(1).equals(course.getStatus())) {
+            return "这门课现在是草稿，不需要取消发布";
+        }
+
+        // 已经有学生选了，就不能取消，免得学生选好的课突然消失
+        long enrolled = enrollmentMapper.selectCount(
+                new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getCourseId, id));
+        if (enrolled > 0) {
+            return "已有 " + enrolled + " 位学生选了这门课，不能取消发布";
+        }
+
+        boolean ok = this.lambdaUpdate()
+                .eq(Course::getId, id)
+                .eq(Course::getStatus, 1)
+                .set(Course::getStatus, 0)
+                .update();
+        if (!ok) {
+            return "取消发布失败，这门课的状态刚刚被改动过，请刷新页面后重试";
+        }
+
+        // TODO（装好 Redis 之后补）：在这里清掉这门课各批次在 Redis 里的名额键
         return null;
     }
 

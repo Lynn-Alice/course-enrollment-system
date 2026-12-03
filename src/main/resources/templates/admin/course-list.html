@@ -43,6 +43,8 @@
         .actions a { font-size: 14px; }
         .actions form { display: inline; margin-left: 14px; }
         .del-course-btn { color: #c0392b; }
+        .pub-btn { color: #1c7a3a; }
+        .unpub-btn { color: #a16207; }
 
         details.addbox { margin: 4px 0 14px; border: 1px dashed #4a7bf7;
             border-radius: 6px; padding: 0 12px; }
@@ -97,6 +99,23 @@
 
     <div class="actions">
         <a th:href="@{/admin/course/edit(id=${c.id})}">✎ 编辑课程</a>
+
+        <!-- 草稿显示"发布"，已发布显示"取消发布"；点击先弹确认框 -->
+        <form th:if="${c.status == 0}" th:action="@{/admin/course/publish}" method="post">
+            <input type="hidden" name="id" th:value="${c.id}">
+            <input type="hidden" name="returnStatus" th:value="${tab}">
+            <input type="hidden" name="returnPage" th:value="${page.current}">
+            <button type="submit" class="pub-btn"
+                    th:attr="data-msg=${'确定发布课程《' + c.name + '》吗？发布后学生就能看到并选这门课。'}">▲ 发布</button>
+        </form>
+        <form th:if="${c.status == 1}" th:action="@{/admin/course/unpublish}" method="post">
+            <input type="hidden" name="id" th:value="${c.id}">
+            <input type="hidden" name="returnStatus" th:value="${tab}">
+            <input type="hidden" name="returnPage" th:value="${page.current}">
+            <button type="submit" class="unpub-btn"
+                    th:attr="data-msg=${'确定取消发布课程《' + c.name + '》吗？取消后学生将看不到这门课，课程会回到草稿箱。'}">▼ 取消发布</button>
+        </form>
+
         <form th:action="@{/admin/course/delete}" method="post">
             <input type="hidden" name="id" th:value="${c.id}">
             <input type="hidden" name="returnStatus" th:value="${tab}">
@@ -108,8 +127,8 @@
 
     <p class="empty" th:if="${bs == null}">这门课还没有开放批次。</p>
 
-    <p class="warn" th:if="${courseDeleteError != null and openCourseId != null and openCourseId == c.id}"
-       th:text="${courseDeleteError}"></p>
+    <p class="warn" th:if="${courseError != null and openCourseId != null and openCourseId == c.id}"
+       th:text="${courseError}"></p>
     <p class="warn" th:if="${editError != null and openCourseId != null and openCourseId == c.id}"
        th:text="${editError}"></p>
     <p class="warn" th:if="${deleteError != null and openCourseId != null and openCourseId == c.id}"
@@ -397,8 +416,8 @@
         });
     });
 
-    // ---------- 删除批次、删除课程：先弹确认框，点"取消"就不提交 ----------
-    document.querySelectorAll('.del-btn, .del-course-btn').forEach(function (btn) {
+    // ---------- 删除批次、删除课程、发布、取消发布：先弹确认框，点"取消"就不提交 ----------
+    document.querySelectorAll('.del-btn, .del-course-btn, .pub-btn, .unpub-btn').forEach(function (btn) {
         btn.addEventListener('click', function (ev) {
             if (!confirm(btn.dataset.msg)) {
                 ev.preventDefault();

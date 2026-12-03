@@ -119,10 +119,57 @@ public class AdminCourseController {
 
         String error = courseService.deleteCourse(id);
         if (error != null) {
-            ra.addFlashAttribute("openCourseId", id);              // 课程还在，保持展开，提示就在眼前
-            ra.addFlashAttribute("courseDeleteError", error);      // 一次性：刷新就消失
+            ra.addFlashAttribute("openCourseId", id);        // 课程还在，保持展开，提示就在眼前
+            ra.addFlashAttribute("courseError", error);      // 一次性：刷新就消失
         } else {
             ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已删除");
+        }
+        return backToList(returnStatus, returnPage);
+    }
+
+    // ---------- 课程：发布 ----------
+
+    @PostMapping("/publish")
+    public String publishCourse(@RequestParam Long id,
+                                @RequestParam(defaultValue = "all") String returnStatus,
+                                @RequestParam(defaultValue = "1") int returnPage,
+                                RedirectAttributes ra) {
+        Course course = courseService.getById(id);
+        if (course == null) {
+            ra.addFlashAttribute("msg", "该课程不存在，可能已被删除");
+            return backToList(returnStatus, returnPage);
+        }
+
+        String error = courseService.publishCourse(id);
+        ra.addFlashAttribute("openCourseId", id);
+        if (error != null) {
+            ra.addFlashAttribute("courseError", error);
+        } else {
+            // 发布之后它会离开"草稿箱"标签，所以提示里说清楚去哪里找
+            ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已发布，可以在“已发布”标签里查看");
+        }
+        return backToList(returnStatus, returnPage);
+    }
+
+    // ---------- 课程：取消发布 ----------
+
+    @PostMapping("/unpublish")
+    public String unpublishCourse(@RequestParam Long id,
+                                  @RequestParam(defaultValue = "all") String returnStatus,
+                                  @RequestParam(defaultValue = "1") int returnPage,
+                                  RedirectAttributes ra) {
+        Course course = courseService.getById(id);
+        if (course == null) {
+            ra.addFlashAttribute("msg", "该课程不存在，可能已被删除");
+            return backToList(returnStatus, returnPage);
+        }
+
+        String error = courseService.unpublishCourse(id);
+        ra.addFlashAttribute("openCourseId", id);
+        if (error != null) {
+            ra.addFlashAttribute("courseError", error);
+        } else {
+            ra.addFlashAttribute("msg", "课程《" + course.getName() + "》已取消发布，回到了草稿箱");
         }
         return backToList(returnStatus, returnPage);
     }
@@ -211,7 +258,7 @@ public class AdminCourseController {
 
     /**
      * 回到列表页。课程被删掉或换了标签之后，原来的页码可能已经没有内容了
-     * （比如第 2 页只剩一门课，把它删了），所以先算出现在一共有几页，页码不能超过最后一页。
+     * （比如第 2 页只剩一门课，把它删了或发布了），所以先算出现在一共有几页，页码不能超过最后一页。
      */
     private String backToList(String status, int pageNum) {
         String tab = safeStatus(status);
