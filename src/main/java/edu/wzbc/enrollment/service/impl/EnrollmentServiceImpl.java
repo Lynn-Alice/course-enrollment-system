@@ -1,0 +1,194 @@
+package edu.wzbc.enrollment.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import edu.wzbc.enrollment.entity.Course;
+import edu.wzbc.enrollment.entity.Enrollment;
+import edu.wzbc.enrollment.entity.SelectBatch;
+import edu.wzbc.enrollment.mapper.CourseMapper;
+import edu.wzbc.enrollment.mapper.EnrollmentMapper;
+import edu.wzbc.enrollment.mapper.SelectBatchMapper;
+import edu.wzbc.enrollment.service.EnrollmentService;
+import edu.wzbc.enrollment.vo.AvailableBatchVO;
+import edu.wzbc.enrollment.vo.MyEnrollmentVO;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 学生选课。这是"无保护版"：没有限流、缓存和排队，所有请求直接打到数据库。
+ * 但"兜底层"始终开启：条件更新（stock > 0）加 (user_id, course_id) 唯一索引，所以不会超卖，也不会重复选课。
+ */
+@Service
+public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollment>
+        implements EnrollmentService {
+
+    @Autowired
+    private SelectBatchMapper batchMapper;
+
+    @Autowired
+    private CourseMapper courseMapper;
+
+    @Override
+    public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
+        if (grade == null) {
+            return List.of();
+        }
+
+        // 已发布的课程
+        Map<Long, Course> courses = courseMapper
+                .selectList(new LambdaQueryWrapper<Course>().eq(Course::getStatus, 1))
+                .stream().collect(Collectors.toMap(Course::getId, Function.identity()));
+        if (courses.isEmpty()) {
+            return List.of();
+        }
+
+        // 这些课程里，对这个年级开放的批次
+        List<SelectBatch> batches = batchMapper.selectList(new LambdaQueryWrapper<SelectBatch>()
+                .eq(SelectBatch::getGrade, grade)
+                .in(SelectBatch::getCourseId, courses.keySet())
+                .orderByAsc(SelectBatch::getCourseId)
+                .orderByAsc(SelectBatch::getStartTime));
+
+        // 这个学生已经选了哪些课：课程 id -> 批次 id
+        Map<Long, Long> mine = this.list(new LambdaQueryWrapper<Enrollment>()
+                        .eq(Enrollment::getUserId, userId))
+                .stream().collect(Collectors.toMap(Enrollment::getCourseId, Enrollment::getBatchId));
+
+        LocalDateTime now = LocalDateTime.now();
+        List<AvailableBatchVO> result = new ArrayList<>();
+        for (SelectBatch b : batches) {
+            Course c = courses.get(b.getCourseId());
+
+            AvailableBatchVO vo = new AvailableBatchVO();
+            vo.setBatchId(b.getId());
+            vo.setCourseId(c.getId());
+            vo.setCourseName(c.getName());
+            vo.setTeacher(c.getTeacher());
+            vo.setCredit(c.getCredit());
+            vo.setRoundName(b.getRoundName());
+            vo.setStartTime(b.getStartTime());
+            vo.setEndTime(b.getEndTime());
+            vo.setStock(b.getStock());
+            vo.setCapacity(b.getCapacity());
+
+            Long enrolledBatchId = mine.get(c.getId());
+            if (enrolledBatchId != null) {
+                vo.setStatusText(enrolledBatchId.equals(b.getId()) ? "已选" : "本课程已选");
+            } else if (now.isBefore(b.getStartTime())) {
+                vo.setStatusText("未开始");
+            } else if (!now.isBefore(b.getEndTime())) {
+                vo.setStatusText("已结束");
+            } else if (b.getStock() <= 0) {
+                vo.setStatusText("已满");
+            } else {
+                vo.setStatusText("进行中");
+                vo.setCanEnroll(true);
+            }
+            result.add(vo);
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional   // 扣名额和写选课记录要么一起成功，要么一起回滚
+    public String enroll(Long userId, Integer grade, Long batchId) {
+        // 请求到达的时间。以后做流量监控和"公平性"指标时要用它
+        LocalDateTime requestTime = LocalDateTime.now();
+
+        SelectBatch batch = (batchId == null) ? null : batchMapper.selectById(batchId);
+        if (batch == null) {
+            return "该批次不存在，可能已被删除";
+        }
+        Course course = courseMapper.selectById(batch.getCourseId());
+        if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
+            return "这门课还没有发布，或者已经取消发布";
+        }
+        if (grade == null || !grade.equals(batch.getGrade())) {
+            return "这个批次只对 " + batch.getGrade() + " 级开放";
+        }
+        if (requestTime.isBefore(batch.getStartTime())) {
+            return "选课还没有开始";
+        }
+        if (!requestTime.isBefore(batch.getEndTime())) {
+            return "选课已经结束";
+        }
+
+        // 先查一下有没有选过，给用户一个看得懂的提示；真正的防重复靠下面的唯一索引
+        long selected = this.count(new LambdaQueryWrapper<Enrollment>()
+                .eq(Enrollment::getUserId, userId)
+                .eq(Enrollment::getCourseId, course.getId()));
+        if (selected > 0) {
+            return "你已经选过《" + course.getName() + "》了";
+        }
+
+        // 兜底：数据库原子地判断 stock > 0 并减 1
+        if (batchMapper.decreaseStock(batchId) == 0) {
+            return "名额已满";
+        }
+
+        Enrollment e = new Enrollment();
+        e.setUserId(userId);
+        e.setCourseId(course.getId());
+        e.setBatchId(batchId);
+        e.setRequestTime(requestTime);
+        e.setFinishTime(LocalDateTime.now());
+        try {
+            this.save(e);
+        } catch (DuplicateKeyException ex) {
+            // 同一个学生同时点了两次：唯一索引拦下第二次，刚才扣掉的名额要还回去
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return "你已经选过《" + course.getName() + "》了";
+        } catch (DataIntegrityViolationException ex) {
+            // 比如课程或批次在这一瞬间被删了：外键拒绝，名额同样要还回去
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return "选课失败，课程信息刚刚被改动过，请刷新页面后重试";
+        }
+        return null;
+    }
+
+    @Override
+    public List<MyEnrollmentVO> listMine(Long userId) {
+        List<Enrollment> list = this.list(new LambdaQueryWrapper<Enrollment>()
+                .eq(Enrollment::getUserId, userId)
+                .orderByDesc(Enrollment::getFinishTime));
+        if (list.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> courseIds = list.stream().map(Enrollment::getCourseId).toList();
+        List<Long> batchIds = list.stream().map(Enrollment::getBatchId).toList();
+        Map<Long, Course> courses = courseMapper
+                .selectList(new LambdaQueryWrapper<Course>().in(Course::getId, courseIds))
+                .stream().collect(Collectors.toMap(Course::getId, Function.identity()));
+        Map<Long, SelectBatch> batches = batchMapper
+                .selectList(new LambdaQueryWrapper<SelectBatch>().in(SelectBatch::getId, batchIds))
+                .stream().collect(Collectors.toMap(SelectBatch::getId, Function.identity()));
+
+        List<MyEnrollmentVO> result = new ArrayList<>();
+        for (Enrollment e : list) {
+            Course c = courses.get(e.getCourseId());
+            SelectBatch b = batches.get(e.getBatchId());
+
+            MyEnrollmentVO vo = new MyEnrollmentVO();
+            vo.setEnrollmentId(e.getId());
+            vo.setCourseName(c == null ? "（课程已不存在）" : c.getName());
+            vo.setTeacher(c == null ? "" : c.getTeacher());
+            vo.setCredit(c == null ? null : c.getCredit());
+            vo.setRoundName(b == null ? "" : b.getRoundName());
+            vo.setFinishTime(e.getFinishTime());
+            result.add(vo);
+        }
+        return result;
+    }
+}

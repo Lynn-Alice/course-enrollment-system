@@ -1,0 +1,20 @@
+package edu.wzbc.enrollment.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import edu.wzbc.enrollment.entity.Enrollment;
+import edu.wzbc.enrollment.vo.AvailableBatchVO;
+import edu.wzbc.enrollment.vo.MyEnrollmentVO;
+
+import java.util.List;
+
+public interface EnrollmentService extends IService<Enrollment> {
+
+    /** 这个年级的学生能看到的批次（课程已发布），每个批次带着"现在能不能选"的状态 */
+    List<AvailableBatchVO> listAvailable(Long userId, Integer grade);
+
+    /** 选课：成功返回 null，失败返回原因。学生身份和年级由登录信息提供，不信任页面传来的值 */
+    String enroll(Long userId, Integer grade, Long batchId);
+
+    /** 这个学生已经选上的课，最近选的排在前面 */
+    List<MyEnrollmentVO> listMine(Long userId);
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>我的选课</title>
+    <style>
+        table { border-collapse: collapse; width: 90%; margin: 8px 0; }
+        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
+        th { background: #f2f4f8; }
+        .empty { color: #888; }
+    </style>
+</head>
+<body>
+<h2>我的选课</h2>
+<p>
+    <a th:href="@{/student/index}">返回学生首页</a>
+    ｜ <a th:href="@{/student/courses}">可选课程</a>
+</p>
+
+<p class="empty" th:if="${list.isEmpty()}">你还没有选上任何课程。</p>
+
+<table th:unless="${list.isEmpty()}">
+    <tr>
+        <th>课程</th><th>教师</th><th>学分</th><th>轮次</th><th>选课时间</th>
+    </tr>
+    <tr th:each="e : ${list}">
+        <td th:text="${e.courseName}"></td>
+        <td th:text="${e.teacher}"></td>
+        <td th:text="${e.credit}"></td>
+        <td th:text="${e.roundName}"></td>
+        <td th:text="${#temporals.format(e.finishTime, 'yyyy-MM-dd HH:mm:ss')}"></td>
+    </tr>
+</table>
+</body>
+</html>
