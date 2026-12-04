@@ -34,3 +34,6 @@ build/
 
 ### macOS ###
 .DS_Store
+
+# 本地协作上下文（仅本地使用）
+/PROJECT_CONTEXT.md
