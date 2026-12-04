@@ -26,3 +26,11 @@ mybatis-plus:
   global-config:
     db-config:
       id-type: auto
+
+# ---------- 流量治理 ----------
+traffic:
+  rate-limit:
+    enabled: true         # 限流总开关：false 就是"无保护版"，压测时再打开
+    per-user-per-second: 2  # 每个学生每秒最多几次选课请求
+    global-per-second: 200  # 全局令牌桶：每秒补充多少个令牌（平均每秒放行的上限）
+    global-capacity: 200    # 全局令牌桶的容量（允许的瞬间突发量）

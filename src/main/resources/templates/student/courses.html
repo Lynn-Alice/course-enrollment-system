@@ -26,6 +26,9 @@
 
 <p class="msg" th:if="${msg}" th:text="${msg}"></p>
 <p class="error" th:if="${error}" th:text="${error}"></p>
+<!-- 被限流时，过滤器会重定向到这里并带上 limited 参数 -->
+<p class="error" th:if="${param.limited != null and param.limited[0] == 'user'}">你操作太频繁了，请稍后再试。</p>
+<p class="error" th:if="${param.limited != null and param.limited[0] == 'global'}">现在选课的人太多，系统繁忙，请稍后再试。</p>
 
 <p class="tip">这里只显示对你所在的 <b th:text="${currentUser.grade}"></b> 级开放的课程批次。同一门课只能选一次。</p>
 
@@ -67,6 +70,11 @@
             }
         });
     });
+
+    // 限流提示是靠地址栏参数传来的，显示之后把参数去掉，这样刷新页面就不会一直显示
+    if (location.search.indexOf('limited=') !== -1) {
+        history.replaceState(null, '', location.pathname);
+    }
 </script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 package edu.wzbc.enrollment.config;
 
+import edu.wzbc.enrollment.filter.RateLimitFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -8,6 +10,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -20,8 +23,20 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * 限流过滤器只放进 Spring Security 的过滤器链里。
+     * Spring Boot 会自动把容器里所有的过滤器再注册一遍，这里把那一次自动注册关掉，免得重复。
+     */
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
+        FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   RateLimitFilter rateLimitFilter) throws Exception {
         http
                 // ---------- Web 授权：谁能访问哪些路径 ----------
                 .authorizeHttpRequests(auth -> auth
@@ -57,7 +72,10 @@ public class SecurityConfig {
                                     && !request.isRequestedSessionIdValid();
                             response.sendRedirect(request.getContextPath()
                                     + (expired ? "/login?expired" : "/login"));
-                        }));
+                        }))
+
+                // ---------- 限流：放在授权检查之后，走到这里的一定是有权限的已登录用户 ----------
+                .addFilterAfter(rateLimitFilter, AuthorizationFilter.class);
 
         // CSRF 防护默认开启：所有 POST 表单只要用 th:action，Thymeleaf 会自动带上令牌
         return http.build();
