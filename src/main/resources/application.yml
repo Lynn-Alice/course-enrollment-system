@@ -34,3 +34,6 @@ traffic:
     per-user-per-second: 2  # 每个学生每秒最多几次选课请求
     global-per-second: 200  # 全局令牌桶：每秒补充多少个令牌（平均每秒放行的上限）
     global-capacity: 200    # 全局令牌桶的容量（允许的瞬间突发量）
+  cache:
+    enabled: false         # 缓存总开关：false 就是每次都查库，压测时再打开
+    ttl-seconds: 2         # 缓存多少秒后自动过期；"可选课程"页的余量最多比数据库旧这么久

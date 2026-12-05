@@ -8,8 +8,10 @@ import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
+import edu.wzbc.enrollment.service.BatchCacheService;
 import edu.wzbc.enrollment.service.EnrollmentService;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
+import edu.wzbc.enrollment.vo.BatchSnapshot;
 import edu.wzbc.enrollment.vo.MyEnrollmentVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,8 +28,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 学生选课。这是"无保护版"：没有限流、缓存和排队，所有请求直接打到数据库。
+ * 学生选课。各保护层都有配置开关，全部关闭时就是"无保护版"：所有请求直接打到数据库。
  * 但"兜底层"始终开启：条件更新（stock > 0）加 (user_id, course_id) 唯一索引，所以不会超卖，也不会重复选课。
+ * 缓存层只用在"可选课程"页面的读取上（listAvailable）；选课提交（enroll）永远用数据库里的准确数据。
  */
 @Service
 public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollment>
@@ -39,52 +42,44 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
     @Autowired
     private CourseMapper courseMapper;
 
+    @Autowired
+    private BatchCacheService batchCacheService;
+
     @Override
     public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
         if (grade == null) {
             return List.of();
         }
 
-        // 已发布的课程
-        Map<Long, Course> courses = courseMapper
-                .selectList(new LambdaQueryWrapper<Course>().eq(Course::getStatus, 1))
-                .stream().collect(Collectors.toMap(Course::getId, Function.identity()));
-        if (courses.isEmpty()) {
+        // 本年级的课程和批次快照：同年级所有学生共用。缓存开关打开时来自 Redis，关闭时直接查库
+        List<BatchSnapshot> snapshots = batchCacheService.listByGrade(grade);
+        if (snapshots.isEmpty()) {
             return List.of();
         }
 
-        // 这些课程里，对这个年级开放的批次
-        List<SelectBatch> batches = batchMapper.selectList(new LambdaQueryWrapper<SelectBatch>()
-                .eq(SelectBatch::getGrade, grade)
-                .in(SelectBatch::getCourseId, courses.keySet())
-                .orderByAsc(SelectBatch::getCourseId)
-                .orderByAsc(SelectBatch::getStartTime));
-
-        // 这个学生已经选了哪些课：课程 id -> 批次 id
+        // 这个学生已经选了哪些课：课程 id -> 批次 id。每个学生不一样，不缓存，每次现查
         Map<Long, Long> mine = this.list(new LambdaQueryWrapper<Enrollment>()
                         .eq(Enrollment::getUserId, userId))
                 .stream().collect(Collectors.toMap(Enrollment::getCourseId, Enrollment::getBatchId));
 
         LocalDateTime now = LocalDateTime.now();
         List<AvailableBatchVO> result = new ArrayList<>();
-        for (SelectBatch b : batches) {
-            Course c = courses.get(b.getCourseId());
-
+        for (BatchSnapshot b : snapshots) {
             AvailableBatchVO vo = new AvailableBatchVO();
-            vo.setBatchId(b.getId());
-            vo.setCourseId(c.getId());
-            vo.setCourseName(c.getName());
-            vo.setTeacher(c.getTeacher());
-            vo.setCredit(c.getCredit());
+            vo.setBatchId(b.getBatchId());
+            vo.setCourseId(b.getCourseId());
+            vo.setCourseName(b.getCourseName());
+            vo.setTeacher(b.getTeacher());
+            vo.setCredit(b.getCredit());
             vo.setRoundName(b.getRoundName());
             vo.setStartTime(b.getStartTime());
             vo.setEndTime(b.getEndTime());
             vo.setStock(b.getStock());
             vo.setCapacity(b.getCapacity());
 
-            Long enrolledBatchId = mine.get(c.getId());
+            Long enrolledBatchId = mine.get(b.getCourseId());
             if (enrolledBatchId != null) {
-                vo.setStatusText(enrolledBatchId.equals(b.getId()) ? "已选" : "本课程已选");
+                vo.setStatusText(enrolledBatchId.equals(b.getBatchId()) ? "已选" : "本课程已选");
             } else if (now.isBefore(b.getStartTime())) {
                 vo.setStatusText("未开始");
             } else if (!now.isBefore(b.getEndTime())) {

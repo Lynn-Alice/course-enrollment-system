@@ -8,6 +8,7 @@ import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
+import edu.wzbc.enrollment.service.BatchCacheService;
 import edu.wzbc.enrollment.service.CourseService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +31,10 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
 
     @Autowired
     private EnrollmentMapper enrollmentMapper;
+
+    // 课程信息变了，学生端"可选课程"的缓存要清掉
+    @Autowired
+    private BatchCacheService batchCacheService;
 
     @Override
     public String validate(Course c) {
@@ -92,6 +97,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
                 .set(Course::getTeacher, c.getTeacher())
                 .set(Course::getCredit, c.getCredit())
                 .update();
+        batchCacheService.evictAll();   // 课程名、教师、学分会显示在学生端，改了要清缓存
         return null;
     }
 
@@ -154,6 +160,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             return "发布失败，这门课的状态刚刚被改动过，请刷新页面后重试";
         }
 
+        batchCacheService.evictAll();   // 学生端马上能看到这门课
         // TODO（装好 Redis 之后补）：在这里把每个批次的名额预热进 Redis，键是 batch:stock:{批次id}
         return null;
     }
@@ -184,6 +191,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             return "取消发布失败，这门课的状态刚刚被改动过，请刷新页面后重试";
         }
 
+        batchCacheService.evictAll();   // 学生端马上看不到这门课
         // TODO（装好 Redis 之后补）：在这里清掉这门课各批次在 Redis 里的名额键
         return null;
     }

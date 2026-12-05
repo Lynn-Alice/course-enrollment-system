@@ -9,6 +9,7 @@ import edu.wzbc.enrollment.entity.SelectBatch;
 import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
+import edu.wzbc.enrollment.service.BatchCacheService;
 import edu.wzbc.enrollment.service.SelectBatchService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,6 +33,10 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
 
     @Autowired
     private EnrollmentMapper enrollmentMapper;
+
+    // 批次变了，学生端"可选课程"的缓存要清掉
+    @Autowired
+    private BatchCacheService batchCacheService;
 
     @Override
     public List<String> allowedRounds() {
@@ -97,6 +102,7 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
             // 两个人同时添加时，数据库唯一索引兜底
             return conflictMessage(b);
         }
+        batchCacheService.evictAll();   // 如果这门课已发布，学生端要马上看到新批次
         return null;
     }
 
@@ -147,6 +153,7 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
         } catch (DuplicateKeyException e) {
             return conflictMessage(b);
         }
+        batchCacheService.evictAll();
         return null;
     }
 
@@ -182,6 +189,9 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
                     .eq(Course::getStatus, 1)      // 只有已发布的课程才需要改
                     .set(Course::getStatus, 0));
         }
+        // 注意：这里还在事务里，数据库还没提交。别的请求可能在"清缓存"和"提交"之间又把旧数据读进缓存，
+        // 但缓存有过期时间（traffic.cache.ttl-seconds），最多旧几秒就会自己刷新。
+        batchCacheService.evictAll();
         return null;
     }
 
