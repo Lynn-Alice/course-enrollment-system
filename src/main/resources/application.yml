@@ -37,3 +37,5 @@ traffic:
   cache:
     enabled: false         # 缓存总开关：false 就是每次都查库，压测时再打开
     ttl-seconds: 2         # 缓存多少秒后自动过期；"可选课程"页的余量最多比数据库旧这么久
+  queue:
+    enabled: false         # 排队层总开关（预减库存、队列、消费者）：false 就是"无保护版"，压测时再打开

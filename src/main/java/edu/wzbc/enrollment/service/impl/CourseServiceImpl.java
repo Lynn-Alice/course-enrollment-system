@@ -9,6 +9,7 @@ import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.BatchCacheService;
+import edu.wzbc.enrollment.service.BatchStockService;
 import edu.wzbc.enrollment.service.CourseService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +36,10 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
     // 课程信息变了，学生端"可选课程"的缓存要清掉
     @Autowired
     private BatchCacheService batchCacheService;
+
+    // 发布、取消发布时，要同步 Redis 里各批次的名额键
+    @Autowired
+    private BatchStockService batchStockService;
 
     @Override
     public String validate(Course c) {
@@ -161,7 +166,10 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
         }
 
         batchCacheService.evictAll();   // 学生端马上能看到这门课
-        // TODO（装好 Redis 之后补）：在这里把每个批次的名额预热进 Redis，键是 batch:stock:{批次id}
+        // 排队层：把每个批次的名额预热进 Redis（键 batch:stock:{批次id}）；排队层开关关闭时这里什么也不做
+        for (SelectBatch b : batches) {
+            batchStockService.warmUp(b.getId(), b.getStock());
+        }
         return null;
     }
 
@@ -192,7 +200,12 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
         }
 
         batchCacheService.evictAll();   // 学生端马上看不到这门课
-        // TODO（装好 Redis 之后补）：在这里清掉这门课各批次在 Redis 里的名额键
+        // 排队层：清掉这门课各批次在 Redis 里的名额键
+        List<SelectBatch> batches = batchMapper.selectList(
+                new LambdaQueryWrapper<SelectBatch>().eq(SelectBatch::getCourseId, id));
+        for (SelectBatch b : batches) {
+            batchStockService.remove(b.getId());
+        }
         return null;
     }
 

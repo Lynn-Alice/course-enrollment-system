@@ -10,6 +10,7 @@ import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.BatchCacheService;
+import edu.wzbc.enrollment.service.BatchStockService;
 import edu.wzbc.enrollment.service.SelectBatchService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,6 +38,10 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
     // 批次变了，学生端"可选课程"的缓存要清掉
     @Autowired
     private BatchCacheService batchCacheService;
+
+    // 批次变了，Redis 里这个批次的名额键也要同步
+    @Autowired
+    private BatchStockService batchStockService;
 
     @Override
     public List<String> allowedRounds() {
@@ -82,7 +87,8 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
 
     @Override
     public String addBatch(SelectBatch b) {
-        if (b.getCourseId() == null || courseMapper.selectById(b.getCourseId()) == null) {
+        Course course = (b.getCourseId() == null) ? null : courseMapper.selectById(b.getCourseId());
+        if (course == null) {
             return "所属课程不存在，可能已被删除";
         }
         String error = validate(b);
@@ -103,6 +109,10 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
             return conflictMessage(b);
         }
         batchCacheService.evictAll();   // 如果这门课已发布，学生端要马上看到新批次
+        if (Integer.valueOf(1).equals(course.getStatus())) {
+            // 课程已发布：新批次的名额马上预热进 Redis（草稿课程等发布时再统一预热）
+            batchStockService.warmUp(b.getId(), b.getStock());
+        }
         return null;
     }
 
@@ -140,7 +150,6 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
 
         try {
             // 只更新这几项；剩余名额 = 总名额 - 已选人数，由代码算出来，不信任表单
-            // （以后选课功能和 Redis 库存做出来之后，这里要和它们同步，到时候再处理）
             this.lambdaUpdate()
                     .eq(SelectBatch::getId, b.getId())
                     .set(SelectBatch::getGrade, b.getGrade())
@@ -154,6 +163,8 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
             return conflictMessage(b);
         }
         batchCacheService.evictAll();
+        // Redis 里的库存按"总名额的变化量"调整，不直接覆盖，免得抹掉正在途中、还没落库的预扣
+        batchStockService.adjust(b.getId(), b.getCapacity() - old.getCapacity());
         return null;
     }
 
@@ -173,7 +184,6 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
         }
 
         try {
-            // （以后批次发布并预热进 Redis 之后，删除时还要清掉对应的 Redis 键，到时候再处理）
             this.removeById(id);
         } catch (DataIntegrityViolationException e) {
             // 第二道防线：检查之后、删除之前恰好有人选上了，数据库外键会拒绝这次删除
@@ -192,6 +202,9 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
         // 注意：这里还在事务里，数据库还没提交。别的请求可能在"清缓存"和"提交"之间又把旧数据读进缓存，
         // 但缓存有过期时间（traffic.cache.ttl-seconds），最多旧几秒就会自己刷新。
         batchCacheService.evictAll();
+        // 清掉 Redis 里这个批次的名额键。如果事务后来回滚了，键没了也没关系：
+        // 没有键时选课会自动改走数据库，下次启动预热时还会重建
+        batchStockService.remove(id);
         return null;
     }
 

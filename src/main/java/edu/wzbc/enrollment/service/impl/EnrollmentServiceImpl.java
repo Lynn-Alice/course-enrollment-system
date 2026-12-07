@@ -9,7 +9,9 @@ import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.BatchCacheService;
+import edu.wzbc.enrollment.service.BatchStockService;
 import edu.wzbc.enrollment.service.EnrollmentService;
+import edu.wzbc.enrollment.service.PreDeductResult;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
 import edu.wzbc.enrollment.vo.BatchSnapshot;
 import edu.wzbc.enrollment.vo.MyEnrollmentVO;
@@ -19,11 +21,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -31,6 +36,7 @@ import java.util.stream.Collectors;
  * 学生选课。各保护层都有配置开关，全部关闭时就是"无保护版"：所有请求直接打到数据库。
  * 但"兜底层"始终开启：条件更新（stock > 0）加 (user_id, course_id) 唯一索引，所以不会超卖，也不会重复选课。
  * 缓存层只用在"可选课程"页面的读取上（listAvailable）；选课提交（enroll）永远用数据库里的准确数据。
+ * 排队层的"预减库存"用在选课提交上（enroll）：先在 Redis 里抢名额，抢不到的当场拒绝，不进入数据库事务。
  */
 @Service
 public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollment>
@@ -44,6 +50,9 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
 
     @Autowired
     private BatchCacheService batchCacheService;
+
+    @Autowired
+    private BatchStockService batchStockService;
 
     @Override
     public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
@@ -119,6 +128,29 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             return "选课已经结束";
         }
 
+        // 预减库存（排队层）：在 Redis 里原子地抢名额。已满的请求在这里就被拒绝，不会再进入下面的数据库事务。
+        // 开关关闭、Redis 里没有这个批次的名额键、Redis 出问题时，结果是 SKIPPED，直接走下面的数据库流程。
+        PreDeductResult pre = batchStockService.tryDeduct(batchId, userId);
+        if (pre == PreDeductResult.SOLD_OUT) {
+            return "名额已满";
+        }
+        if (pre == PreDeductResult.DUPLICATE) {
+            return "你已经选过《" + course.getName() + "》了";
+        }
+        // succeeded 记录"这次选课是否真的成功了"。抢到名额之后，只要最后没有成功提交（校验没过、名额已满、
+        // 重复、外键冲突、抛异常、提交失败），事务结束时就把 Redis 里预扣的名额还回去。
+        AtomicBoolean succeeded = new AtomicBoolean(false);
+        if (pre == PreDeductResult.SUCCESS) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED || !succeeded.get()) {
+                        batchStockService.release(batchId, userId);
+                    }
+                }
+            });
+        }
+
         // 先查一下有没有选过，给用户一个看得懂的提示；真正的防重复靠下面的唯一索引
         long selected = this.count(new LambdaQueryWrapper<Enrollment>()
                 .eq(Enrollment::getUserId, userId)
@@ -149,6 +181,7 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return "选课失败，课程信息刚刚被改动过，请刷新页面后重试";
         }
+        succeeded.set(true);
         return null;
     }
 
