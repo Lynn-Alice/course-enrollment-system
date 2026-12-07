@@ -9,6 +9,7 @@ import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.BatchStockService;
+import edu.wzbc.enrollment.service.EnrollQueueService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,8 @@ import java.util.stream.Collectors;
  * Redis 里是没有这些键的。
  * 这里一律以数据库为准、覆盖 Redis 里已有的键：库存取数据库里的 stock，已抢集合取数据库里已选上这个批次的学生。
  * 所以每次启动都会把 Redis 和数据库重新对齐（上次崩溃、归还失败留下的偏差也会被校正）。
+ * 排队模式（async）下，启动时还会先清空选课队列和排队状态：重启前没处理完的请求直接丢弃，
+ * 因为下面会按数据库重新预热名额，这些学生需要重新点一次选课。
  * 排队层的总开关关闭时，什么也不做。
  */
 @Component
@@ -48,10 +51,16 @@ public class StockWarmUpRunner implements ApplicationRunner {
     @Autowired
     private BatchStockService batchStockService;
 
+    @Autowired
+    private EnrollQueueService queueService;
+
     @Override
     public void run(ApplicationArguments args) {
         if (!props.isEnabled()) {
             return;
+        }
+        if (props.isAsync()) {
+            queueService.clearAll();
         }
         try {
             // 已发布的课程

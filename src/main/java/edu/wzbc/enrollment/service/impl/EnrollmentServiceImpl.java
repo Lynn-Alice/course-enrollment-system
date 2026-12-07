@@ -10,10 +10,12 @@ import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.service.BatchCacheService;
 import edu.wzbc.enrollment.service.BatchStockService;
+import edu.wzbc.enrollment.service.EnrollQueueService;
 import edu.wzbc.enrollment.service.EnrollmentService;
 import edu.wzbc.enrollment.service.PreDeductResult;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
 import edu.wzbc.enrollment.vo.BatchSnapshot;
+import edu.wzbc.enrollment.vo.EnrollResult;
 import edu.wzbc.enrollment.vo.MyEnrollmentVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,6 +39,7 @@ import java.util.stream.Collectors;
  * 但"兜底层"始终开启：条件更新（stock > 0）加 (user_id, course_id) 唯一索引，所以不会超卖，也不会重复选课。
  * 缓存层只用在"可选课程"页面的读取上（listAvailable）；选课提交（enroll）永远用数据库里的准确数据。
  * 排队层的"预减库存"用在选课提交上（enroll）：先在 Redis 里抢名额，抢不到的当场拒绝，不进入数据库事务。
+ * 排队模式（async）下，选课提交先走 enqueue：抢到名额只登记进队列，由消费者调用 persist 慢慢落库。
  */
 @Service
 public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollment>
@@ -53,6 +56,9 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
 
     @Autowired
     private BatchStockService batchStockService;
+
+    @Autowired
+    private EnrollQueueService queueService;
 
     @Override
     public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
@@ -111,21 +117,10 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         LocalDateTime requestTime = LocalDateTime.now();
 
         SelectBatch batch = (batchId == null) ? null : batchMapper.selectById(batchId);
-        if (batch == null) {
-            return "该批次不存在，可能已被删除";
-        }
-        Course course = courseMapper.selectById(batch.getCourseId());
-        if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
-            return "这门课还没有发布，或者已经取消发布";
-        }
-        if (grade == null || !grade.equals(batch.getGrade())) {
-            return "这个批次只对 " + batch.getGrade() + " 级开放";
-        }
-        if (requestTime.isBefore(batch.getStartTime())) {
-            return "选课还没有开始";
-        }
-        if (!requestTime.isBefore(batch.getEndTime())) {
-            return "选课已经结束";
+        Course course = (batch == null) ? null : courseMapper.selectById(batch.getCourseId());
+        String openError = checkOpen(batch, course, grade, requestTime);
+        if (openError != null) {
+            return openError;
         }
 
         // 预减库存（排队层）：在 Redis 里原子地抢名额。已满的请求在这里就被拒绝，不会再进入下面的数据库事务。
@@ -151,6 +146,80 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             });
         }
 
+        String saveError = saveEnrollment(userId, course, batchId, requestTime);
+        if (saveError == null) {
+            succeeded.set(true);
+        }
+        return saveError;
+    }
+
+    @Override
+    public EnrollResult enqueue(Long userId, Integer grade, Long batchId) {
+        LocalDateTime requestTime = LocalDateTime.now();
+
+        SelectBatch batch = (batchId == null) ? null : batchMapper.selectById(batchId);
+        Course course = (batch == null) ? null : courseMapper.selectById(batch.getCourseId());
+        String openError = checkOpen(batch, course, grade, requestTime);
+        if (openError != null) {
+            return EnrollResult.failed(openError);
+        }
+
+        // 在 Redis 里原子地抢名额并入队，不写数据库
+        PreDeductResult r = queueService.tryEnqueue(batchId, userId);
+        return switch (r) {
+            case SUCCESS -> EnrollResult.queued();
+            case SOLD_OUT -> EnrollResult.failed("名额已满");
+            case DUPLICATE -> {
+                // 已经抢到过名额：如果还在排队，就继续告诉他"排队中"（比如他连点了两次），否则就是已经选上了
+                String status = queueService.getStatus(userId, batchId);
+                yield EnrollQueueService.STATUS_QUEUED.equals(status)
+                        ? EnrollResult.queued()
+                        : EnrollResult.failed("你已经选过《" + course.getName() + "》了");
+            }
+            case SKIPPED -> EnrollResult.skipped();
+        };
+    }
+
+    @Override
+    @Transactional   // 扣名额和写选课记录要么一起成功，要么一起回滚
+    public String persist(Long userId, Long batchId, LocalDateTime requestTime) {
+        // 排队期间管理员可能改动过课程，落库前再确认一次：批次还在，课程仍是已发布
+        SelectBatch batch = batchMapper.selectById(batchId);
+        if (batch == null) {
+            return "该批次不存在，可能已被删除";
+        }
+        Course course = courseMapper.selectById(batch.getCourseId());
+        if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
+            return "这门课已经取消发布，选课没有成功";
+        }
+        return saveEnrollment(userId, course, batchId, requestTime);
+    }
+
+    /** 校验这个批次现在能不能选：批次存在、课程已发布、年级对得上、在开放时间内。可以选返回 null，否则返回原因 */
+    private String checkOpen(SelectBatch batch, Course course, Integer grade, LocalDateTime requestTime) {
+        if (batch == null) {
+            return "该批次不存在，可能已被删除";
+        }
+        if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
+            return "这门课还没有发布，或者已经取消发布";
+        }
+        if (grade == null || !grade.equals(batch.getGrade())) {
+            return "这个批次只对 " + batch.getGrade() + " 级开放";
+        }
+        if (requestTime.isBefore(batch.getStartTime())) {
+            return "选课还没有开始";
+        }
+        if (!requestTime.isBefore(batch.getEndTime())) {
+            return "选课已经结束";
+        }
+        return null;
+    }
+
+    /**
+     * 真正写数据库的那一段：查有没有选过、扣名额、写选课记录。必须在事务里调用。
+     * enroll（同步）和 persist（消费者）共用它。成功返回 null，失败返回原因。
+     */
+    private String saveEnrollment(Long userId, Course course, Long batchId, LocalDateTime requestTime) {
         // 先查一下有没有选过，给用户一个看得懂的提示；真正的防重复靠下面的唯一索引
         long selected = this.count(new LambdaQueryWrapper<Enrollment>()
                 .eq(Enrollment::getUserId, userId)
@@ -181,7 +250,6 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return "选课失败，课程信息刚刚被改动过，请刷新页面后重试";
         }
-        succeeded.set(true);
         return null;
     }
 

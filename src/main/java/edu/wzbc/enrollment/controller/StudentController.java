@@ -2,6 +2,8 @@ package edu.wzbc.enrollment.controller;
 
 import edu.wzbc.enrollment.security.LoginUser;
 import edu.wzbc.enrollment.service.EnrollmentService;
+import edu.wzbc.enrollment.service.EnrollmentSubmitService;
+import edu.wzbc.enrollment.vo.EnrollResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +27,9 @@ public class StudentController {
     @Autowired
     private EnrollmentService enrollmentService;
 
+    @Autowired
+    private EnrollmentSubmitService enrollmentSubmitService;
+
     @GetMapping("/index")
     public String index() {
         return "student/index";
@@ -44,11 +49,11 @@ public class StudentController {
     public String enroll(@AuthenticationPrincipal LoginUser user,
                          @RequestParam Long batchId,
                          RedirectAttributes ra) {
-        String error = enrollmentService.enroll(user.getId(), user.getGrade(), batchId);
-        if (error == null) {
-            ra.addFlashAttribute("msg", "选课成功");
-        } else {
-            ra.addFlashAttribute("error", error);   // 一次性：刷新就消失
+        EnrollResult result = enrollmentSubmitService.submit(user.getId(), user.getGrade(), batchId);
+        switch (result.getStatus()) {
+            case DONE -> ra.addFlashAttribute("msg", "选课成功");
+            case QUEUED -> ra.addFlashAttribute("msg", "选课请求已受理，正在排队处理中，稍后到「我的选课」查看结果");
+            default -> ra.addFlashAttribute("error", result.getMessage());   // 一次性：刷新就消失
         }
         return "redirect:/student/courses";
     }

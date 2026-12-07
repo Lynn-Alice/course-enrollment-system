@@ -75,11 +75,11 @@ public class BatchStockServiceImpl implements BatchStockService {
     private TrafficQueueProperties props;
 
     private static String stockKey(Long batchId) {
-        return "batch:stock:" + batchId;
+        return RedisKeys.stock(batchId);
     }
 
     private static String setKey(Long batchId) {
-        return "enroll:set:" + batchId;
+        return RedisKeys.enrolledSet(batchId);
     }
 
     @Override

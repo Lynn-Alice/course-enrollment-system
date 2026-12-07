@@ -11,7 +11,9 @@ import edu.wzbc.enrollment.mapper.SelectBatchMapper;
 import edu.wzbc.enrollment.mapper.UserMapper;
 import edu.wzbc.enrollment.service.CourseService;
 import edu.wzbc.enrollment.service.EnrollmentService;
+import edu.wzbc.enrollment.service.EnrollmentSubmitService;
 import edu.wzbc.enrollment.service.SelectBatchService;
+import edu.wzbc.enrollment.vo.EnrollResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,6 +58,7 @@ abstract class AbstractEnrollmentTest {
     @Autowired protected CourseService courseService;
     @Autowired protected SelectBatchService batchService;
     @Autowired protected EnrollmentService enrollmentService;
+    @Autowired protected EnrollmentSubmitService submitService;
     @Autowired protected StringRedisTemplate redis;
 
     private int userSeq = 0;
@@ -183,30 +188,57 @@ abstract class AbstractEnrollmentTest {
                 new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getBatchId, batchId));
     }
 
+    /** 这个批次的所有选课记录，按写入数据库的先后（id 从小到大）排列 */
+    protected List<Enrollment> enrollmentsOf(Long batchId) {
+        return enrollmentMapper.selectList(new LambdaQueryWrapper<Enrollment>()
+                .eq(Enrollment::getBatchId, batchId)
+                .orderByAsc(Enrollment::getId));
+    }
+
     // ---------- 模拟并发 ----------
 
     /**
-     * 让这些学生"同时"点选课：每个学生一个线程，先在起跑线等齐，再一起冲。
+     * 让这些学生"同时"调用 enroll（同步选课）：每个学生一个线程，先在起跑线等齐，再一起冲。
      * userIds 里可以有重复的 id（模拟同一个学生狂点）。
      * 返回每个请求的结果：null 表示选上了，否则是失败原因。
      */
     protected List<String> enrollConcurrently(List<Long> userIds, Long batchId) throws Exception {
+        return runConcurrently(userIds, userId -> enrollmentService.enroll(userId, GRADE, batchId));
+    }
+
+    /** 让这些学生"同时"调用 submit（选课入口，排队模式下返回 QUEUED），返回每个请求的结果 */
+    protected List<EnrollResult> submitConcurrently(List<Long> userIds, Long batchId) throws Exception {
+        return runConcurrently(userIds, userId -> submitService.submit(userId, GRADE, batchId));
+    }
+
+    /** 一直等到条件成立，最多等 timeoutSeconds 秒；超时就让测试失败 */
+    protected void waitUntil(BooleanSupplier condition, int timeoutSeconds) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        while (!condition.getAsBoolean()) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new AssertionError("等了 " + timeoutSeconds + " 秒，条件还是没有成立");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    private <T> List<T> runConcurrently(List<Long> userIds, Function<Long, T> action) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(userIds.size());
         CountDownLatch ready = new CountDownLatch(userIds.size());
         CountDownLatch go = new CountDownLatch(1);
-        List<Future<String>> futures = new ArrayList<>();
+        List<Future<T>> futures = new ArrayList<>();
         for (Long userId : userIds) {
             futures.add(pool.submit(() -> {
                 ready.countDown();
                 go.await();
-                return enrollmentService.enroll(userId, GRADE, batchId);
+                return action.apply(userId);
             }));
         }
         ready.await();
         go.countDown();
 
-        List<String> results = new ArrayList<>();
-        for (Future<String> f : futures) {
+        List<T> results = new ArrayList<>();
+        for (Future<T> f : futures) {
             results.add(f.get(60, TimeUnit.SECONDS));   // 方法里抛了异常，这里会跟着抛出来，测试就失败
         }
         pool.shutdown();
