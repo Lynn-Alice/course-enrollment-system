@@ -7,6 +7,10 @@ server:
 spring:
   application:
     name: course-enrollment-system
+  config:
+    # 引入本地私密配置（数据库密码在里面，已加入 .gitignore）；文件不存在时启动会直接报错并提示缺哪个文件
+    # 克隆项目后：复制 application-secret.yml.example 为 application-secret.yml 并填写密码
+    import: classpath:application-secret.yml
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: "jdbc:mysql://localhost:3306/ces?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
