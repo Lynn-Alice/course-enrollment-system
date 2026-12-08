@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import edu.wzbc.enrollment.entity.Enrollment;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
 import edu.wzbc.enrollment.vo.EnrollResult;
+import edu.wzbc.enrollment.vo.EnrollStatusVO;
 import edu.wzbc.enrollment.vo.MyEnrollmentVO;
 
 import java.time.LocalDateTime;
@@ -29,6 +30,16 @@ public interface EnrollmentService extends IService<Enrollment> {
      * requestTime 是当初抢到名额的时间，会写进 enrollment.request_time。成功返回 null，失败返回原因。
      */
     String persist(Long userId, Long batchId, LocalDateTime requestTime);
+
+    /**
+     * 排队状态页轮询用：这个学生在这个批次上的选课现在怎么样了（排队中、成功、失败、没有记录）。
+     * 先看 Redis 里的排队状态；Redis 里没有（过期了、重启时被清空了、Redis 出问题）就以数据库为准：
+     * 数据库里已经有选课记录就算成功。
+     */
+    EnrollStatusVO queryStatus(Long userId, Long batchId);
+
+    /** 排队状态页上显示的批次名称，形如 "《Java 程序设计》（第一轮）"；批次不存在时返回 null */
+    String batchTitle(Long batchId);
 
     /** 这个学生已经选上的课，最近选的排在前面 */
     List<MyEnrollmentVO> listMine(Long userId);

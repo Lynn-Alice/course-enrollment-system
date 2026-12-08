@@ -13,6 +13,7 @@
         th { background: #f2f4f8; }
         .st-open { color: #1c7a3a; font-weight: bold; }
         .st-mine { color: #4a7bf7; font-weight: bold; }
+        .st-queue { color: #c77700; font-weight: bold; }
         .st-off { color: #888; }
         .empty { color: #888; }
     </style>
@@ -30,7 +31,7 @@
 <p class="error" th:if="${param.limited != null and param.limited[0] == 'user'}">你操作太频繁了，请稍后再试。</p>
 <p class="error" th:if="${param.limited != null and param.limited[0] == 'global'}">现在选课的人太多，系统繁忙，请稍后再试。</p>
 
-<p class="tip">这里只显示对你所在的 <b th:text="${currentUser.grade}"></b> 级开放的课程批次。同一门课只能选一次。</p>
+<p class="tip">这里只显示对你所在的 <b th:text="${currentUser.grade}"></b> 级开放的课程批次。同一门课只能选一次。剩余名额仅供参考，以选课结果为准。</p>
 
 <p class="empty" th:if="${batches.isEmpty()}">目前没有向你所在年级开放的课程。</p>
 
@@ -49,7 +50,7 @@
         <td th:text="${b.stock} + ' / ' + ${b.capacity}"></td>
         <td>
             <span th:text="${b.statusText}"
-                  th:class="${b.canEnroll} ? 'st-open' : (${b.statusText == '已选'} ? 'st-mine' : 'st-off')"></span>
+                  th:class="${b.canEnroll} ? 'st-open' : (${b.statusText == '已选'} ? 'st-mine' : (${b.queued} ? 'st-queue' : 'st-off'))"></span>
         </td>
         <td>
             <!-- th:action 会自动带上 CSRF 令牌；点击先弹确认框 -->
@@ -58,6 +59,8 @@
                 <button type="submit" class="enroll-btn"
                         th:attr="data-msg=${'确定选《' + b.courseName + '》（' + b.roundName + '）吗？'}">选课</button>
             </form>
+            <!-- 排队模式下，已经在这个批次上排队的，给一个回到排队状态页的入口 -->
+            <a th:if="${b.queued}" th:href="@{/student/queue(batchId=${b.batchId})}">查看排队进度</a>
         </td>
     </tr>
 </table>

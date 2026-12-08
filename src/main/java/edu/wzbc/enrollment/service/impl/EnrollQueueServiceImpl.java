@@ -16,7 +16,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -143,6 +145,29 @@ public class EnrollQueueServiceImpl implements EnrollQueueService {
             log.warn("读取排队状态失败：userId={}, batchId={}, 原因={}", userId, batchId, e.toString());
             return null;
         }
+    }
+
+    @Override
+    public Map<Long, String> getStatuses(Long userId, List<Long> batchIds) {
+        Map<Long, String> result = new HashMap<>();
+        if (!props.isEnabled() || batchIds == null || batchIds.isEmpty()) {
+            return result;
+        }
+        try {
+            List<String> keys = batchIds.stream().map(id -> RedisKeys.status(userId, id)).toList();
+            List<String> values = redis.opsForValue().multiGet(keys);   // 一次取回，顺序和 keys 一致，没有的是 null
+            if (values != null) {
+                for (int i = 0; i < batchIds.size(); i++) {
+                    if (values.get(i) != null) {
+                        result.put(batchIds.get(i), values.get(i));
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("批量读取排队状态失败：userId={}, 原因={}", userId, e.toString());
+            result.clear();
+        }
+        return result;
     }
 
     @Override

@@ -3,6 +3,7 @@ package edu.wzbc.enrollment.service;
 import edu.wzbc.enrollment.vo.EnrollTask;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 选课队列：抢到名额的请求先登记在这里，由消费者慢慢落库。
@@ -40,6 +41,12 @@ public interface EnrollQueueService {
 
     /** 取排队状态的原始文本（QUEUED、SUCCESS、FAILED:原因）；没有记录、已过期或 Redis 出问题时返回 null */
     String getStatus(Long userId, Long batchId);
+
+    /**
+     * 一次取这个学生在多个批次上的排队状态（原始文本）。没有记录的批次不在结果里；
+     * 总开关关闭或 Redis 出问题时返回空 Map。
+     */
+    Map<Long, String> getStatuses(Long userId, List<Long> batchIds);
 
     /** 队列里现在还有多少个任务 */
     long size();

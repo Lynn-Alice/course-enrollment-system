@@ -4,6 +4,7 @@ import edu.wzbc.enrollment.security.LoginUser;
 import edu.wzbc.enrollment.service.EnrollmentService;
 import edu.wzbc.enrollment.service.EnrollmentSubmitService;
 import edu.wzbc.enrollment.vo.EnrollResult;
+import edu.wzbc.enrollment.vo.EnrollStatusVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
@@ -50,12 +52,39 @@ public class StudentController {
                          @RequestParam Long batchId,
                          RedirectAttributes ra) {
         EnrollResult result = enrollmentSubmitService.submit(user.getId(), user.getGrade(), batchId);
-        switch (result.getStatus()) {
-            case DONE -> ra.addFlashAttribute("msg", "选课成功");
-            case QUEUED -> ra.addFlashAttribute("msg", "选课请求已受理，正在排队处理中，稍后到「我的选课」查看结果");
-            default -> ra.addFlashAttribute("error", result.getMessage());   // 一次性：刷新就消失
+        if (result.getStatus() == EnrollResult.Status.QUEUED) {
+            // 已受理，正在排队：跳到排队状态页，页面会自动轮询结果
+            ra.addAttribute("batchId", batchId);
+            return "redirect:/student/queue";
+        }
+        if (result.getStatus() == EnrollResult.Status.DONE) {
+            ra.addFlashAttribute("msg", "选课成功");
+        } else {
+            ra.addFlashAttribute("error", result.getMessage());   // 一次性：刷新就消失
         }
         return "redirect:/student/courses";
+    }
+
+    // ---------- 排队状态 ----------
+
+    /** 排队状态页：页面本身不带结果，加载后用 JS 每秒问一次下面的状态接口 */
+    @GetMapping("/queue")
+    public String queue(@RequestParam Long batchId, Model model, RedirectAttributes ra) {
+        String title = enrollmentService.batchTitle(batchId);
+        if (title == null) {
+            ra.addFlashAttribute("error", "该批次不存在，可能已被删除");
+            return "redirect:/student/courses";
+        }
+        model.addAttribute("batchId", batchId);
+        model.addAttribute("title", title);
+        return "student/queue";
+    }
+
+    /** 状态接口：返回 JSON。学生是谁取自登录信息，页面只传批次 id */
+    @GetMapping("/enroll/status")
+    @ResponseBody
+    public EnrollStatusVO enrollStatus(@AuthenticationPrincipal LoginUser user, @RequestParam Long batchId) {
+        return enrollmentService.queryStatus(user.getId(), batchId);
     }
 
     // ---------- 我的选课 ----------

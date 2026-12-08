@@ -1,6 +1,8 @@
 package edu.wzbc.enrollment.service;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 批次名额在 Redis 里的"预减库存"。
@@ -41,4 +43,10 @@ public interface BatchStockService {
 
     /** 删掉一个批次在 Redis 里的两个键（取消发布课程、删除批次时用） */
     void remove(Long batchId);
+
+    /**
+     * 一次取多个批次在 Redis 里的剩余名额。Redis 里没有键的批次不在结果里；
+     * 总开关关闭或 Redis 出问题时返回空 Map，调用方应该改用数据库里的值。
+     */
+    Map<Long, Integer> getStocks(List<Long> batchIds);
 }

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>选课排队进度</title>
+    <style>
+        .box { padding: 12px 16px; border-radius: 6px; width: 90%; box-sizing: border-box; margin: 12px 0; font-size: 18px; }
+        .wait { background: #eef3ff; border: 1px solid #b7c9f7; color: #2a4fae; }
+        .ok { background: #e3f6e8; border: 1px solid #9fd8b0; color: #1c7a3a; }
+        .fail { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00; }
+        .tip { color: #666; font-size: 14px; }
+    </style>
+</head>
+<body>
+<h2>选课排队进度</h2>
+<p>
+    <a th:href="@{/student/index}">返回学生首页</a>
+    ｜ <a th:href="@{/student/courses}">可选课程</a>
+    ｜ <a th:href="@{/student/my}">我的选课</a>
+</p>
+
+<p>你正在选的课：<b th:text="${title}"></b></p>
+
+<div id="box" class="box wait">
+    <span id="text">正在查询排队进度……</span>
+</div>
+<p class="tip" id="tip">页面会每秒自动刷新一次，请不要关闭。</p>
+
+<!-- 出结果（或者不再刷新）之后才显示 -->
+<p id="links" style="display: none">
+    <a th:href="@{/student/my}">去「我的选课」查看</a>
+    ｜ <a th:href="@{/student/courses}">回到「可选课程」</a>
+</p>
+
+<script th:inline="javascript">
+    // 状态接口的地址：只传批次 id，学生是谁由服务器根据登录信息判断
+    var statusUrl = /*[[@{/student/enroll/status(batchId=${batchId})}]]*/ '';
+
+    var POLL_MS = 1000;          // 每隔多久问一次
+    var MAX_WAIT_MS = 60000;     // 最多等多久，超过就不再刷新了
+    var startedAt = Date.now();
+
+    var box = document.getElementById('box');
+    var text = document.getElementById('text');
+    var tip = document.getElementById('tip');
+    var links = document.getElementById('links');
+
+    // 出了最终结果（或者决定不再等了）：换颜色、换文字、不再刷新、显示链接
+    function finish(cls, message) {
+        box.className = 'box ' + cls;
+        text.textContent = message;
+        tip.style.display = 'none';
+        links.style.display = '';
+    }
+
+    // 过一秒再问一次；等得太久就放弃
+    function next() {
+        if (Date.now() - startedAt > MAX_WAIT_MS) {
+            finish('fail', '处理时间比较长，请稍后到「我的选课」查看结果。');
+            return;
+        }
+        setTimeout(poll, POLL_MS);
+    }
+
+    function poll() {
+        fetch(statusUrl, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        })
+            .then(function (res) {
+                // 登录过期时，服务器会把请求重定向到登录页，拿到的就不是 JSON 了
+                if (res.redirected) { throw 'login'; }
+                if (!res.ok) { throw 'http'; }
+                return res.json();
+            })
+            .then(function (d) {
+                if (d.state === 'QUEUED') {
+                    text.textContent = '排队中，目前队列里共有 ' + d.queueLength + ' 个请求在排队……';
+                    next();
+                } else if (d.state === 'SUCCESS') {
+                    finish('ok', '选课成功！');
+                } else if (d.state === 'FAILED') {
+                    finish('fail', '选课没有成功：' + d.message);
+                } else {
+                    finish('fail', '没有找到排队记录。请回到「可选课程」确认一下，如果没有选上，可以重新选课。');
+                }
+            })
+            .catch(function (e) {
+                if (e === 'login') {
+                    finish('fail', '登录已经过期，请重新登录后到「我的选课」查看结果。');
+                } else {
+                    next();   // 网络波动或服务器暂时出错：继续等
+                }
+            });
+    }
+
+    poll();
+</script>
+</body>
+</html>

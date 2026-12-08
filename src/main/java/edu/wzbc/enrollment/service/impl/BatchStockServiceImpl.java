@@ -11,7 +11,9 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class BatchStockServiceImpl implements BatchStockService {
@@ -165,5 +167,29 @@ public class BatchStockServiceImpl implements BatchStockService {
         } catch (RuntimeException e) {
             log.warn("清除名额键失败：batchId={}, 原因={}", batchId, e.toString());
         }
+    }
+
+    @Override
+    public Map<Long, Integer> getStocks(List<Long> batchIds) {
+        Map<Long, Integer> result = new HashMap<>();
+        if (!props.isEnabled() || batchIds == null || batchIds.isEmpty()) {
+            return result;
+        }
+        try {
+            List<String> keys = batchIds.stream().map(RedisKeys::stock).toList();
+            List<String> values = redis.opsForValue().multiGet(keys);   // 一次取回，顺序和 keys 一致，没有的是 null
+            if (values != null) {
+                for (int i = 0; i < batchIds.size(); i++) {
+                    if (values.get(i) != null) {
+                        result.put(batchIds.get(i), Integer.valueOf(values.get(i)));
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            // 包括 Redis 不可用，也包括值不是数字：都当作没有，调用方改用数据库里的值
+            log.warn("批量读取名额失败，页面改用数据库里的余量：{}", e.toString());
+            result.clear();
+        }
+        return result;
     }
 }

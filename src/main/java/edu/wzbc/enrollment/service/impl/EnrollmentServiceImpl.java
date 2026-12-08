@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import edu.wzbc.enrollment.entity.Course;
 import edu.wzbc.enrollment.entity.Enrollment;
 import edu.wzbc.enrollment.entity.SelectBatch;
+import edu.wzbc.enrollment.config.TrafficQueueProperties;
 import edu.wzbc.enrollment.mapper.CourseMapper;
 import edu.wzbc.enrollment.mapper.EnrollmentMapper;
 import edu.wzbc.enrollment.mapper.SelectBatchMapper;
@@ -16,6 +17,7 @@ import edu.wzbc.enrollment.service.PreDeductResult;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
 import edu.wzbc.enrollment.vo.BatchSnapshot;
 import edu.wzbc.enrollment.vo.EnrollResult;
+import edu.wzbc.enrollment.vo.EnrollStatusVO;
 import edu.wzbc.enrollment.vo.MyEnrollmentVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,8 +30,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +64,9 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
     @Autowired
     private EnrollQueueService queueService;
 
+    @Autowired
+    private TrafficQueueProperties queueProps;
+
     @Override
     public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
         if (grade == null) {
@@ -77,6 +84,24 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
                         .eq(Enrollment::getUserId, userId))
                 .stream().collect(Collectors.toMap(Enrollment::getCourseId, Enrollment::getBatchId));
 
+        // 排队模式下，页面多看两样 Redis 里的东西：这个学生正在哪些批次上排队，以及各批次最新的剩余名额。
+        // 数据库里的库存会落后于实际（落后多少取决于队列积压多少），所以余量以 Redis 为准；
+        // Redis 里没有键、或者 Redis 出问题时，这两个 Map 是空的，页面自动回退到数据库里的值。
+        Map<Long, String> queueStatus = Map.of();
+        Map<Long, Integer> redisStock = Map.of();
+        if (queueProps.isEnabled() && queueProps.isAsync()) {
+            List<Long> batchIds = snapshots.stream().map(BatchSnapshot::getBatchId).toList();
+            queueStatus = queueService.getStatuses(userId, batchIds);
+            redisStock = batchStockService.getStocks(batchIds);
+        }
+        // 这个学生正在排队的课程：同一门课的其他批次也不让再选，免得排完队才发现已经选过
+        Set<Long> queuedCourseIds = new HashSet<>();
+        for (BatchSnapshot b : snapshots) {
+            if (EnrollQueueService.STATUS_QUEUED.equals(queueStatus.get(b.getBatchId()))) {
+                queuedCourseIds.add(b.getCourseId());
+            }
+        }
+
         LocalDateTime now = LocalDateTime.now();
         List<AvailableBatchVO> result = new ArrayList<>();
         for (BatchSnapshot b : snapshots) {
@@ -89,17 +114,23 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             vo.setRoundName(b.getRoundName());
             vo.setStartTime(b.getStartTime());
             vo.setEndTime(b.getEndTime());
-            vo.setStock(b.getStock());
+            int stock = redisStock.getOrDefault(b.getBatchId(), b.getStock());
+            vo.setStock(stock);
             vo.setCapacity(b.getCapacity());
 
             Long enrolledBatchId = mine.get(b.getCourseId());
             if (enrolledBatchId != null) {
                 vo.setStatusText(enrolledBatchId.equals(b.getBatchId()) ? "已选" : "本课程已选");
+            } else if (EnrollQueueService.STATUS_QUEUED.equals(queueStatus.get(b.getBatchId()))) {
+                vo.setStatusText("排队中");
+                vo.setQueued(true);
+            } else if (queuedCourseIds.contains(b.getCourseId())) {
+                vo.setStatusText("本课程排队中");
             } else if (now.isBefore(b.getStartTime())) {
                 vo.setStatusText("未开始");
             } else if (!now.isBefore(b.getEndTime())) {
                 vo.setStatusText("已结束");
-            } else if (b.getStock() <= 0) {
+            } else if (stock <= 0) {
                 vo.setStatusText("已满");
             } else {
                 vo.setStatusText("进行中");
@@ -193,6 +224,42 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             return "这门课已经取消发布，选课没有成功";
         }
         return saveEnrollment(userId, course, batchId, requestTime);
+    }
+
+    @Override
+    public EnrollStatusVO queryStatus(Long userId, Long batchId) {
+        String raw = (batchId == null) ? null : queueService.getStatus(userId, batchId);
+        if (EnrollQueueService.STATUS_QUEUED.equals(raw)) {
+            return EnrollStatusVO.queued(queueService.size());
+        }
+        if (EnrollQueueService.STATUS_SUCCESS.equals(raw)) {
+            return EnrollStatusVO.success();
+        }
+        if (raw != null && raw.startsWith(EnrollQueueService.STATUS_FAILED_PREFIX)) {
+            return EnrollStatusVO.failed(raw.substring(EnrollQueueService.STATUS_FAILED_PREFIX.length()));
+        }
+
+        // Redis 里没有记录：以数据库为准。已经选上了，就是成功；排队记录只是加速，不能因为它过期了就说"没找到"
+        if (batchId != null) {
+            long selected = this.count(new LambdaQueryWrapper<Enrollment>()
+                    .eq(Enrollment::getUserId, userId)
+                    .eq(Enrollment::getBatchId, batchId));
+            if (selected > 0) {
+                return EnrollStatusVO.success();
+            }
+        }
+        return EnrollStatusVO.none();
+    }
+
+    @Override
+    public String batchTitle(Long batchId) {
+        SelectBatch batch = (batchId == null) ? null : batchMapper.selectById(batchId);
+        if (batch == null) {
+            return null;
+        }
+        Course course = courseMapper.selectById(batch.getCourseId());
+        String courseName = (course == null) ? "（课程已不存在）" : course.getName();
+        return "《" + courseName + "》（" + batch.getRoundName() + "）";
     }
 
     /** 校验这个批次现在能不能选：批次存在、课程已发布、年级对得上、在开放时间内。可以选返回 null，否则返回原因 */
