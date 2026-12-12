@@ -35,8 +35,5 @@ build/
 ### macOS ###
 .DS_Store
 
-### 本地协作上下文（仅本地使用，不同步到 GitHub） ###
-/PROJECT_CONTEXT.md
-
 ### 私密配置（数据库密码等，不提交；模板见 application-secret.yml.example） ###
 src/main/resources/application-secret.yml
