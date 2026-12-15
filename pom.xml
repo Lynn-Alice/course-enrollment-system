@@ -100,6 +100,30 @@
 
     <build>
         <plugins>
+            <!-- 构建前检查 JDK：本项目只支持 Java 17。
+                 注意：Enforcer 里单写 17 表示"17 及以上"，所以用区间 [17,18) 只放行 17.x。
+                 升级 JDK 时要和 java.version、JavaVersionGuard.REQUIRED_VERSION 三处一起改。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.6.3</version>
+                <executions>
+                    <execution>
+                        <id>enforce-java-17</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[17,18)</version>
+                                    <message>本项目需要 JDK 17，当前运行 Maven 的 JDK 不是 17。请把 JAVA_HOME 指向 JDK 17 后重试；在 IDEA 里请到 文件 > 项目结构 > 项目，把 SDK 选为 17。 This project requires JDK 17: point JAVA_HOME to a JDK 17 and retry.</message>
+                                </requireJavaVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
