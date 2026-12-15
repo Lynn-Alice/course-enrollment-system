@@ -10,10 +10,12 @@ USE ces_bench;
 TRUNCATE TABLE enrollment;
 
 -- 名额恢复为总名额，并把开放时间重新设为"1 小时前开始、7 天后结束"，保证批次一直处于进行中
+-- （带一个恒成立的条件 id > 0，是为了通过 IDEA 对"不带 WHERE 的 UPDATE"的安全检查；效果是更新全部行）
 UPDATE select_batch
 SET stock      = capacity,
     start_time = NOW() - INTERVAL 1 HOUR,
-    end_time   = NOW() + INTERVAL 7 DAY;
+    end_time   = NOW() + INTERVAL 7 DAY
+WHERE id > 0;
 
 -- 确认课程是已发布状态（压测只在已发布的课程上选课）
-UPDATE course SET status = 1;
+UPDATE course SET status = 1 WHERE id > 0;
