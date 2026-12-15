@@ -1,0 +1,10 @@
+# 压测场景 4：限流 + 缓存 + Redis 预减库存，预减成功后同步落库（不排队）
+# 启用方式：--spring.profiles.active=bench,bench-4-prededuct
+traffic:
+  rate-limit:
+    enabled: true
+  cache:
+    enabled: true
+  queue:
+    enabled: true
+    async: false

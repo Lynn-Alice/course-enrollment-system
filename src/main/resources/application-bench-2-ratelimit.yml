@@ -1,0 +1,10 @@
+# 压测场景 2：基线 + 限流
+# 启用方式：--spring.profiles.active=bench,bench-2-ratelimit
+traffic:
+  rate-limit:
+    enabled: true
+  cache:
+    enabled: false
+  queue:
+    enabled: false
+    async: false

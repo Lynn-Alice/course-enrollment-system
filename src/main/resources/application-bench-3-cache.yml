@@ -1,0 +1,10 @@
+# 压测场景 3：限流 + 缓存（读写分离）
+# 启用方式：--spring.profiles.active=bench,bench-3-cache
+traffic:
+  rate-limit:
+    enabled: true
+  cache:
+    enabled: true
+  queue:
+    enabled: false
+    async: false

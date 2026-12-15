@@ -1,0 +1,10 @@
+# 压测场景 1：无保护基线（限流、缓存、排队全部关闭，只有数据库兜底层）
+# 启用方式：--spring.profiles.active=bench,bench-1-baseline
+traffic:
+  rate-limit:
+    enabled: false
+  cache:
+    enabled: false
+  queue:
+    enabled: false
+    async: false

@@ -1,0 +1,34 @@
+# 压测公共配置：与某个场景配置一起启用，例如
+#   --spring.profiles.active=bench,bench-3-cache
+# 场景配置见同目录 application-bench-*.yml，场景文件只决定哪些流量治理层打开，
+# 各层的调优参数统一写在本文件，保证不同场景之间只有"开了哪几层"这一个变量。
+#
+# 压测使用独立的 ces_bench 库和 Redis 2 号库，
+# 不影响开发用的 ces 库、Redis 0 号库，以及自动化测试用的 ces_test 库、Redis 1 号库。
+# 数据库密码沿用 application-secret.yml（由 application.yml 引入）。
+spring:
+  datasource:
+    url: "jdbc:mysql://localhost:3306/ces_bench?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
+  data:
+    redis:
+      database: 2
+  thymeleaf:
+    cache: true            # 开发时为 false；压测按正常部署的方式缓存模板
+
+mybatis-plus:
+  configuration:
+    # 关掉控制台 SQL 日志，否则大量输出会严重拖慢压测
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# 各层调优参数（数值与 application.yml 的默认值一致；对应的层没打开时不起作用）
+traffic:
+  rate-limit:
+    per-user-per-second: 2
+    global-per-second: 200
+    global-capacity: 200
+  cache:
+    ttl-seconds: 2
+  queue:
+    consume-interval-ms: 100
+    consume-batch-size: 20
+    status-ttl-seconds: 600

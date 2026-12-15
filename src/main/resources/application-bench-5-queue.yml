@@ -1,0 +1,10 @@
+# 压测场景 5：限流 + 缓存 + Redis 预减库存 + 排队，由消费者异步落库
+# 启用方式：--spring.profiles.active=bench,bench-5-queue
+traffic:
+  rate-limit:
+    enabled: true
+  cache:
+    enabled: true
+  queue:
+    enabled: true
+    async: true
