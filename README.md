@@ -25,7 +25,7 @@ Java 17、Maven、Spring Boot 4.1.3、Spring Security、Thymeleaf、MyBatis-Plus
 
 ## 运行环境要求
 
-- JDK 17
+- JDK 17（只支持 17：用其他版本启动会被启动检查拦下并提示怎么改。IDEA 里在 File > Project Structure > Project 把 SDK 选成 17；终端运行前先把 `JAVA_HOME` 指向 JDK 17）
 - 本机 MySQL（默认连接 `localhost:3306`，库名 `ces`）
 - 本机 Redis（默认连接 `localhost:6379`）
 
@@ -61,7 +61,7 @@ Java 17、Maven、Spring Boot 4.1.3、Spring Security、Thymeleaf、MyBatis-Plus
 src/main/java/edu/wzbc/enrollment
 ├── config        配置（MyBatis-Plus、Spring Security、缓存、流量治理开关等）
 ├── controller    登录、管理端、学生端控制器
-├── entity        Course、SelectBatch、Enrollment、User、TrafficLog
+├── entity        Course、SelectBatch、Enrollment、User
 ├── filter        RateLimitFilter（限流过滤器）
 ├── runner        StockWarmUpRunner（启动预热）、EnrollQueueConsumer（队列消费者）
 ├── mapper        MyBatis-Plus Mapper 接口

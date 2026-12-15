@@ -13,7 +13,6 @@ class CourseEnrollmentSystemApplicationTests {
     @Autowired private SelectBatchMapper batchMapper;
     @Autowired private CourseMapper courseMapper;
     @Autowired private EnrollmentMapper enrollmentMapper;
-    @Autowired private TrafficLogMapper trafficLogMapper;
     @Autowired private UserService userService;
 
     @Test
@@ -26,7 +25,6 @@ class CourseEnrollmentSystemApplicationTests {
         System.out.println("select_batch 行数: " + batchMapper.selectCount(null));
         System.out.println("course 行数: " + courseMapper.selectCount(null));
         System.out.println("enrollment 行数: " + enrollmentMapper.selectCount(null));
-        System.out.println("traffic_log 行数: " + trafficLogMapper.selectCount(null));
     }
 
     @Test

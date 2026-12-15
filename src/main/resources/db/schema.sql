@@ -5,7 +5,6 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS enrollment;
 DROP TABLE IF EXISTS select_batch;
 DROP TABLE IF EXISTS course;
-DROP TABLE IF EXISTS traffic_log;
 DROP TABLE IF EXISTS sys_user;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -53,13 +52,4 @@ CREATE TABLE enrollment (
                             CONSTRAINT fk_enroll_user   FOREIGN KEY (user_id)   REFERENCES sys_user(id),
                             CONSTRAINT fk_enroll_course FOREIGN KEY (course_id) REFERENCES course(id),
                             CONSTRAINT fk_enroll_batch  FOREIGN KEY (batch_id)  REFERENCES select_batch(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE traffic_log (
-                             id           BIGINT AUTO_INCREMENT PRIMARY KEY,
-                             user_id      BIGINT       NOT NULL,
-                             course_id    BIGINT       NOT NULL,
-                             result       VARCHAR(20)  NOT NULL COMMENT 'SUCCESS/FULL/DUPLICATE/LIMITED',
-                             request_time DATETIME(3)  NOT NULL,
-                             KEY idx_request_time (request_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
