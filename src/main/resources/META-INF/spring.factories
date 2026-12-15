@@ -1,0 +1,2 @@
+# 启动时检查 Java 版本（见 JavaVersionGuard）
+org.springframework.context.ApplicationListener=edu.wzbc.enrollment.config.JavaVersionGuard
