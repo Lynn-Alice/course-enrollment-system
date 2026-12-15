@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>流量监控</title>
+    <style>
+        table { border-collapse: collapse; margin: 8px 0 16px; }
+        th, td { border: 1px solid #ccc; padding: 4px 12px; text-align: left; }
+        th { background: #f3f3f3; }
+        td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .msg { color: #1c7a3a; }
+        .err { color: #b00020; }
+        .tip { color: #666; font-size: 14px; }
+        .warn { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00; padding: 6px 12px; border-radius: 4px; }
+        #chart { display: flex; align-items: flex-end; gap: 2px; height: 160px; padding: 4px;
+                 border-left: 1px solid #999; border-bottom: 1px solid #999; width: 720px; box-sizing: content-box; }
+        .bar { width: 10px; display: flex; flex-direction: column-reverse; height: 100%; justify-content: flex-start; }
+        .seg { width: 100%; }
+        .legend span { display: inline-block; margin-right: 14px; font-size: 14px; }
+        .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
+    </style>
+</head>
+<body>
+<h2>流量监控</h2>
+<p>
+    <a th:href="@{/admin/index}">返回管理端首页</a>
+    ｜ <a th:href="@{/admin/course/list}">课程管理</a>
+</p>
+
+<p class="msg" th:if="${msg}" th:text="${msg}"></p>
+<p class="err" th:if="${error}" th:text="${error}"></p>
+
+<p id="status" class="tip">正在读取数据……</p>
+<p id="disabledTip" class="warn" style="display: none">
+    监控开关（<code>traffic.monitor.enabled</code>）没有打开：下面只有「个人限流」和「全局限流」的累计次数在统计，其余数据都是空的。
+</p>
+
+<!-- 清零：POST，th:action 会自动带上 CSRF 令牌；压测每轮开始前点一下 -->
+<form th:action="@{/admin/traffic/reset}" method="post"
+      onsubmit="return confirm('确定要清零所有统计吗？（只清统计数字，不会动库存和队列）');">
+    <button type="submit">清零统计</button>
+</form>
+
+<h3>各结果累计次数</h3>
+<table>
+    <thead><tr><th>结果</th><th>次数</th></tr></thead>
+    <tbody id="totalsBody"></tbody>
+</table>
+<p class="tip">「排队落库」是排队模式下消费者写数据库的最终结果；同一个请求会先计一次「已受理」，落库后再计一次成功或失败。</p>
+
+<h3>最近 60 秒每秒请求数</h3>
+<p id="chartInfo" class="tip"></p>
+<div id="chart"></div>
+<p class="legend" id="legend"></p>
+<p class="tip">从左到右由旧到新，最右边是当前这一秒（还没走完）。鼠标放在柱子上可以看到各结果的次数。</p>
+
+<h3>各批次库存（已发布的课程）</h3>
+<p id="queueInfo"></p>
+<table>
+    <thead>
+    <tr><th>批次</th><th>课程</th><th>年级</th><th>总名额</th><th>数据库剩余</th><th>Redis 剩余</th></tr>
+    </thead>
+    <tbody id="batchBody"></tbody>
+</table>
+<p class="tip">排队模式下，数据库库存会落后于 Redis 库存（落后多少取决于队列积压）；Redis 显示「—」表示排队层没打开或还没预热。</p>
+
+<script th:inline="javascript">
+    var statsUrl = /*[[@{/admin/traffic/stats}]]*/ '';
+    var POLL_MS = 1000;
+
+    // 每种结果在柱状图里的颜色（只有"请求到达时的结果"进每秒统计）
+    var COLORS = {
+        SUCCESS: '#2e9e5b', QUEUED: '#3b82f6', SOLD_OUT: '#f0a020', DUPLICATE: '#8e6bbf',
+        REJECTED: '#999999', LIMITED_USER: '#e05252', LIMITED_GLOBAL: '#8c1d1d'
+    };
+
+    var statusEl = document.getElementById('status');
+    var disabledTip = document.getElementById('disabledTip');
+    var totalsBody = document.getElementById('totalsBody');
+    var chart = document.getElementById('chart');
+    var chartInfo = document.getElementById('chartInfo');
+    var legend = document.getElementById('legend');
+    var queueInfo = document.getElementById('queueInfo');
+    var batchBody = document.getElementById('batchBody');
+    var labels = {};
+    var legendBuilt = false;
+
+    function cell(tr, text, cls) {
+        var td = document.createElement('td');
+        td.textContent = text;
+        if (cls) { td.className = cls; }
+        tr.appendChild(td);
+    }
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function clock(ms) {
+        var d = new Date(ms);
+        return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    function renderTotals(totals) {
+        totalsBody.textContent = '';
+        var requestSum = 0;
+        totals.forEach(function (t) {
+            labels[t.type] = t.label;
+            if (t.request) { requestSum += t.count; }
+        });
+        totals.forEach(function (t) {
+            var tr = document.createElement('tr');
+            cell(tr, (t.request ? '' : '排队落库：') + t.label);
+            cell(tr, t.count, 'num');
+            totalsBody.appendChild(tr);
+        });
+        var sumRow = document.createElement('tr');
+        cell(sumRow, '请求总数（前七种之和）');
+        cell(sumRow, requestSum, 'num');
+        sumRow.style.fontWeight = 'bold';
+        totalsBody.appendChild(sumRow);
+    }
+
+    function renderChart(seconds) {
+        if (!legendBuilt) {
+            Object.keys(COLORS).forEach(function (type) {
+                var span = document.createElement('span');
+                var i = document.createElement('i');
+                i.style.background = COLORS[type];
+                span.appendChild(i);
+                span.appendChild(document.createTextNode(labels[type] || type));
+                legend.appendChild(span);
+            });
+            legendBuilt = true;
+        }
+        var max = 1, peak = 0, sum = 0;
+        seconds.forEach(function (s) {
+            if (s.total > max) { max = s.total; }
+            if (s.total > peak) { peak = s.total; }
+            sum += s.total;
+        });
+        chart.textContent = '';
+        seconds.forEach(function (s) {
+            var bar = document.createElement('div');
+            bar.className = 'bar';
+            var tip = clock(s.epochSecond * 1000) + '  共 ' + s.total;
+            Object.keys(COLORS).forEach(function (type) {
+                var n = s.counts[type] || 0;
+                if (n > 0) {
+                    var seg = document.createElement('div');
+                    seg.className = 'seg';
+                    seg.style.background = COLORS[type];
+                    seg.style.height = (n / max * 100) + '%';
+                    bar.appendChild(seg);
+                    tip += '\n' + (labels[type] || type) + '：' + n;
+                }
+            });
+            bar.title = tip;
+            chart.appendChild(bar);
+        });
+        chartInfo.textContent = '最近 60 秒共 ' + sum + ' 个请求，单秒峰值 ' + peak + '（纵轴最大值 ' + max + '）';
+    }
+
+    function renderBatches(d) {
+        queueInfo.textContent = '选课队列里现在有 ' + d.queueLength + ' 个任务在排队。';
+        batchBody.textContent = '';
+        if (d.batches.length === 0) {
+            var tr = document.createElement('tr');
+            cell(tr, '没有已发布课程的批次');
+            tr.firstChild.colSpan = 6;
+            batchBody.appendChild(tr);
+            return;
+        }
+        d.batches.forEach(function (b) {
+            var tr = document.createElement('tr');
+            cell(tr, b.batchId, 'num');
+            cell(tr, b.title);
+            cell(tr, b.grade);
+            cell(tr, b.capacity, 'num');
+            cell(tr, b.dbStock, 'num');
+            cell(tr, b.redisStock === null ? '—' : b.redisStock, 'num');
+            batchBody.appendChild(tr);
+        });
+    }
+
+    function next() { setTimeout(poll, POLL_MS); }
+
+    function poll() {
+        fetch(statsUrl, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        })
+            .then(function (res) {
+                // 登录过期时，服务器会把请求重定向到登录页，拿到的就不是 JSON 了
+                if (res.redirected) { throw 'login'; }
+                if (!res.ok) { throw 'http'; }
+                return res.json();
+            })
+            .then(function (d) {
+                disabledTip.style.display = d.enabled ? 'none' : '';
+                statusEl.textContent = '数据时间 ' + clock(d.serverTime) + '，每秒自动刷新。监控开关：'
+                    + (d.enabled ? '开' : '关') + '；文件日志：' + (d.fileLogEnabled ? '开' : '关') + '。';
+                renderTotals(d.totals);
+                renderChart(d.seconds);
+                renderBatches(d);
+                next();
+            })
+            .catch(function (e) {
+                if (e === 'login') {
+                    statusEl.textContent = '登录已经过期，请重新登录后再打开本页。';
+                } else {
+                    statusEl.textContent = '读取数据失败，正在重试……';
+                    next();
+                }
+            });
+    }
+
+    poll();
+</script>
+</body>
+</html>

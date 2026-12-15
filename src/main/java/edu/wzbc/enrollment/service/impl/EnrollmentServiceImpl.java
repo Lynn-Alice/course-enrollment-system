@@ -14,6 +14,8 @@ import edu.wzbc.enrollment.service.BatchStockService;
 import edu.wzbc.enrollment.service.EnrollQueueService;
 import edu.wzbc.enrollment.service.EnrollmentService;
 import edu.wzbc.enrollment.service.PreDeductResult;
+import edu.wzbc.enrollment.service.TrafficMonitorService;
+import edu.wzbc.enrollment.service.TrafficResult;
 import edu.wzbc.enrollment.vo.AvailableBatchVO;
 import edu.wzbc.enrollment.vo.BatchSnapshot;
 import edu.wzbc.enrollment.vo.EnrollResult;
@@ -66,6 +68,9 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
 
     @Autowired
     private TrafficQueueProperties queueProps;
+
+    @Autowired
+    private TrafficMonitorService monitor;
 
     @Override
     public List<AvailableBatchVO> listAvailable(Long userId, Integer grade) {
@@ -151,6 +156,7 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         Course course = (batch == null) ? null : courseMapper.selectById(batch.getCourseId());
         String openError = checkOpen(batch, course, grade, requestTime);
         if (openError != null) {
+            monitor.record(TrafficResult.REJECTED, userId, batchId);
             return openError;
         }
 
@@ -158,9 +164,11 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         // 开关关闭、Redis 里没有这个批次的名额键、Redis 出问题时，结果是 SKIPPED，直接走下面的数据库流程。
         PreDeductResult pre = batchStockService.tryDeduct(batchId, userId);
         if (pre == PreDeductResult.SOLD_OUT) {
+            monitor.record(TrafficResult.SOLD_OUT, userId, batchId);
             return "名额已满";
         }
         if (pre == PreDeductResult.DUPLICATE) {
+            monitor.record(TrafficResult.DUPLICATE, userId, batchId);
             return "你已经选过《" + course.getName() + "》了";
         }
         // succeeded 记录"这次选课是否真的成功了"。抢到名额之后，只要最后没有成功提交（校验没过、名额已满、
@@ -177,11 +185,15 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
             });
         }
 
-        String saveError = saveEnrollment(userId, course, batchId, requestTime);
-        if (saveError == null) {
+        SaveOutcome outcome = saveEnrollment(userId, course, batchId, requestTime);
+        if (outcome.error() == null) {
             succeeded.set(true);
+            // 成功要等事务真的提交了才算；提交失败按"其他校验不通过"记
+            registerMonitorAfterCompletion(userId, batchId);
+        } else {
+            monitor.record(outcome.kind(), userId, batchId);
         }
-        return saveError;
+        return outcome.error();
     }
 
     @Override
@@ -192,20 +204,30 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         Course course = (batch == null) ? null : courseMapper.selectById(batch.getCourseId());
         String openError = checkOpen(batch, course, grade, requestTime);
         if (openError != null) {
+            monitor.record(TrafficResult.REJECTED, userId, batchId);
             return EnrollResult.failed(openError);
         }
 
         // 在 Redis 里原子地抢名额并入队，不写数据库
         PreDeductResult r = queueService.tryEnqueue(batchId, userId);
         return switch (r) {
-            case SUCCESS -> EnrollResult.queued();
-            case SOLD_OUT -> EnrollResult.failed("名额已满");
+            case SUCCESS -> {
+                monitor.record(TrafficResult.QUEUED, userId, batchId);
+                yield EnrollResult.queued();
+            }
+            case SOLD_OUT -> {
+                monitor.record(TrafficResult.SOLD_OUT, userId, batchId);
+                yield EnrollResult.failed("名额已满");
+            }
             case DUPLICATE -> {
                 // 已经抢到过名额：如果还在排队，就继续告诉他"排队中"（比如他连点了两次），否则就是已经选上了
                 String status = queueService.getStatus(userId, batchId);
-                yield EnrollQueueService.STATUS_QUEUED.equals(status)
-                        ? EnrollResult.queued()
-                        : EnrollResult.failed("你已经选过《" + course.getName() + "》了");
+                if (EnrollQueueService.STATUS_QUEUED.equals(status)) {
+                    monitor.record(TrafficResult.QUEUED, userId, batchId);
+                    yield EnrollResult.queued();
+                }
+                monitor.record(TrafficResult.DUPLICATE, userId, batchId);
+                yield EnrollResult.failed("你已经选过《" + course.getName() + "》了");
             }
             case SKIPPED -> EnrollResult.skipped();
         };
@@ -223,7 +245,7 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
             return "这门课已经取消发布，选课没有成功";
         }
-        return saveEnrollment(userId, course, batchId, requestTime);
+        return saveEnrollment(userId, course, batchId, requestTime).error();
     }
 
     @Override
@@ -283,21 +305,46 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
     }
 
     /**
-     * 真正写数据库的那一段：查有没有选过、扣名额、写选课记录。必须在事务里调用。
-     * enroll（同步）和 persist（消费者）共用它。成功返回 null，失败返回原因。
+     * 保存结果：error 为 null 表示成功，否则是失败原因；kind 是失败时对应的统计类型（成功时不用）。
+     * 统计类型在产生结果的地方直接给出，不用去解析中文提示文字。
      */
-    private String saveEnrollment(Long userId, Course course, Long batchId, LocalDateTime requestTime) {
+    private record SaveOutcome(String error, TrafficResult kind) {
+        static SaveOutcome ok() {
+            return new SaveOutcome(null, null);
+        }
+
+        static SaveOutcome fail(String error, TrafficResult kind) {
+            return new SaveOutcome(error, kind);
+        }
+    }
+
+    /** 事务结束后再记统计：提交成功记 SUCCESS，没提交成功（回滚、提交失败）记 REJECTED */
+    private void registerMonitorAfterCompletion(Long userId, Long batchId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                monitor.record(status == STATUS_COMMITTED ? TrafficResult.SUCCESS : TrafficResult.REJECTED,
+                        userId, batchId);
+            }
+        });
+    }
+
+    /**
+     * 真正写数据库的那一段：查有没有选过、扣名额、写选课记录。必须在事务里调用。
+     * enroll（同步）和 persist（消费者）共用它。
+     */
+    private SaveOutcome saveEnrollment(Long userId, Course course, Long batchId, LocalDateTime requestTime) {
         // 先查一下有没有选过，给用户一个看得懂的提示；真正的防重复靠下面的唯一索引
         long selected = this.count(new LambdaQueryWrapper<Enrollment>()
                 .eq(Enrollment::getUserId, userId)
                 .eq(Enrollment::getCourseId, course.getId()));
         if (selected > 0) {
-            return "你已经选过《" + course.getName() + "》了";
+            return SaveOutcome.fail("你已经选过《" + course.getName() + "》了", TrafficResult.DUPLICATE);
         }
 
         // 兜底：数据库原子地判断 stock > 0 并减 1
         if (batchMapper.decreaseStock(batchId) == 0) {
-            return "名额已满";
+            return SaveOutcome.fail("名额已满", TrafficResult.SOLD_OUT);
         }
 
         Enrollment e = new Enrollment();
@@ -311,13 +358,13 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
         } catch (DuplicateKeyException ex) {
             // 同一个学生同时点了两次：唯一索引拦下第二次，刚才扣掉的名额要还回去
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            return "你已经选过《" + course.getName() + "》了";
+            return SaveOutcome.fail("你已经选过《" + course.getName() + "》了", TrafficResult.DUPLICATE);
         } catch (DataIntegrityViolationException ex) {
             // 比如课程或批次在这一瞬间被删了：外键拒绝，名额同样要还回去
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            return "选课失败，课程信息刚刚被改动过，请刷新页面后重试";
+            return SaveOutcome.fail("选课失败，课程信息刚刚被改动过，请刷新页面后重试", TrafficResult.REJECTED);
         }
-        return null;
+        return SaveOutcome.ok();
     }
 
     @Override

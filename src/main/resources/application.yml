@@ -47,3 +47,7 @@ traffic:
     consume-interval-ms: 100   # 消费者每隔多少毫秒取一批（上一批处理完之后再等这么久）
     consume-batch-size: 20     # 每次最多取多少个；落库速度的上限大约是 batch-size × 1000 ÷ 间隔
     status-ttl-seconds: 600    # 排队状态记录在 Redis 里保留多少秒
+  monitor:
+    enabled: false         # 流量监控总开关：打开后，管理端 /admin/traffic 才有统计数据（个人限流、全局限流的累计次数不受它影响，一直会记）
+    file-log-enabled: false  # 文件日志子开关（独立于上面的总开关）：打开后每个选课结果往 logs/traffic.log 写一行；正式压测时应关闭
+    # log-dir: logs        # 文件日志目录，相对于启动应用时的工作目录，默认 logs

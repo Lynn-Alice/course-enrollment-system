@@ -9,6 +9,7 @@
 <p>欢迎你，<span th:text="${currentUser.name}"></span></p>
 <ul>
     <li><a th:href="@{/admin/course/list}">课程管理</a></li>
+    <li><a th:href="@{/admin/traffic}">流量监控</a></li>
 </ul>
 <!-- 退出登录要用 POST 表单，th:action 会自动带上 CSRF 令牌 -->
 <form th:action="@{/logout}" method="post" style="display:inline"

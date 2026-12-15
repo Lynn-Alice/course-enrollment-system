@@ -2,6 +2,8 @@ package edu.wzbc.enrollment.filter;
 
 import edu.wzbc.enrollment.config.RateLimitProperties;
 import edu.wzbc.enrollment.security.LoginUser;
+import edu.wzbc.enrollment.service.TrafficMonitorService;
+import edu.wzbc.enrollment.service.TrafficResult;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,6 +86,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Autowired
     private RateLimitProperties props;
 
+    @Autowired
+    private TrafficMonitorService monitor;
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 总开关关闭、不是 POST、不是选课接口，都直接放过
@@ -108,7 +113,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         // 被限流：不进 Controller，重定向回可选课程页，页面根据参数显示提示
-        count("traffic:limited:" + limitedBy);
+        // 记入流量监控（累计次数沿用 traffic:limited:user / traffic:limited:global 两个键）
+        monitor.record("user".equals(limitedBy) ? TrafficResult.LIMITED_USER : TrafficResult.LIMITED_GLOBAL,
+                user.getId(), parseBatchId(request));
         response.sendRedirect(request.getContextPath() + "/student/courses?limited=" + limitedBy);
     }
 
@@ -135,12 +142,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return null;
     }
 
-    /** 累计被限流的次数，以后做流量监控页要用 */
-    private void count(String key) {
+    /** 请求里带的批次 id，只用于文件日志；没带或格式不对返回 null，不影响限流 */
+    private Long parseBatchId(HttpServletRequest request) {
         try {
-            redis.opsForValue().increment(key);
+            String text = request.getParameter("batchId");
+            return (text == null) ? null : Long.valueOf(text.trim());
         } catch (RuntimeException e) {
-            log.warn("记录限流次数失败：{}", e.toString());
+            return null;
         }
     }
 }

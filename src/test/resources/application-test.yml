@@ -19,3 +19,6 @@ traffic:
     enabled: false
   queue:
     enabled: true     # 默认打开排队层；测试"开关关闭"的类会单独覆盖成 false
+  monitor:
+    enabled: false    # 需要流量监控的测试类会单独覆盖成 true
+    log-dir: target/test-logs   # 测试时文件日志写在 target 下，不会弄脏项目目录

@@ -37,3 +37,6 @@ build/
 
 ### 私密配置（数据库密码等，不提交；模板见 application-secret.yml.example） ###
 src/main/resources/application-secret.yml
+
+### 流量监控的文件日志（traffic.monitor.file-log-enabled 打开后写入 logs/traffic.log，不提交） ###
+logs/

@@ -4,6 +4,8 @@ import edu.wzbc.enrollment.config.TrafficQueueProperties;
 import edu.wzbc.enrollment.service.BatchStockService;
 import edu.wzbc.enrollment.service.EnrollQueueService;
 import edu.wzbc.enrollment.service.EnrollmentService;
+import edu.wzbc.enrollment.service.TrafficMonitorService;
+import edu.wzbc.enrollment.service.TrafficResult;
 import edu.wzbc.enrollment.vo.EnrollTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +41,9 @@ public class EnrollQueueConsumer {
     @Autowired
     private BatchStockService batchStockService;
 
+    @Autowired
+    private TrafficMonitorService monitor;
+
     // 第一次执行也要等一个间隔：启动时队列是空的，没必要立刻跑
     @Scheduled(initialDelayString = "${traffic.queue.consume-interval-ms:100}",
             fixedDelayString = "${traffic.queue.consume-interval-ms:100}")
@@ -61,10 +66,12 @@ public class EnrollQueueConsumer {
 
         if (error == null) {
             queueService.markSuccess(task.getUserId(), task.getBatchId());
+            monitor.record(TrafficResult.PERSISTED_OK, task.getUserId(), task.getBatchId());
         } else {
             // 落库没成功：把 Redis 里预扣的名额还回去，再记下失败原因
             batchStockService.release(task.getBatchId(), task.getUserId());
             queueService.markFailed(task.getUserId(), task.getBatchId(), error);
+            monitor.record(TrafficResult.PERSISTED_FAILED, task.getUserId(), task.getBatchId());
         }
     }
 }
