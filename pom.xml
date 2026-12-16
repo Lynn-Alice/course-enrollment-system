@@ -167,4 +167,23 @@
         </plugins>
     </build>
 
+    <profiles>
+        <!-- 压测专用：只有命令带 -Pbench 时才加载 JMeter 插件；不绑定任何构建阶段，需手动调用 jmeter:xxx 目标。 -->
+        <profile>
+            <id>bench</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.lazerycode.jmeter</groupId>
+                        <artifactId>jmeter-maven-plugin</artifactId>
+                        <version>3.8.0</version>
+                        <configuration>
+                            <jmeterVersion>5.6.3</jmeterVersion>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
 </project>
