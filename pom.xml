@@ -171,6 +171,13 @@
         <!-- 压测专用：只有命令带 -Pbench 时才加载 JMeter 插件；不绑定任何构建阶段，需手动调用 jmeter:xxx 目标。 -->
         <profile>
             <id>bench</id>
+            <!-- 压测参数默认值：1000 人、爬坡 60 秒、同步定时器超时 180 秒。运行时可用 -Dthreads=、-Drampup=、-Dsync.timeout= 覆盖；
+                 sync.timeout（毫秒）必须大于 rampup（秒）乘以 1000。这三个值通过下面的 propertiesUser 传给 enroll.jmx。 -->
+            <properties>
+                <threads>1000</threads>
+                <rampup>60</rampup>
+                <sync.timeout>180000</sync.timeout>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -182,6 +189,9 @@
                             <!-- 压测账号口令不写进脚本，运行时用 -Dbench.password=... 传入 -->
                             <propertiesUser>
                                 <bench.password>${bench.password}</bench.password>
+                                <threads>${threads}</threads>
+                                <rampup>${rampup}</rampup>
+                                <sync.timeout>${sync.timeout}</sync.timeout>
                             </propertiesUser>
                         </configuration>
                     </plugin>
