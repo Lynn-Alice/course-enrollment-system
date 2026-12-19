@@ -188,6 +188,11 @@
                             <jmeterVersion>5.6.3</jmeterVersion>
                             <!-- 默认不生成 HTML 报告（插件的 generateReports 默认为 false）；开启后报告写到 target/jmeter/reports -->
                             <generateReports>true</generateReports>
+                            <!-- 报告只统计“加压-”开头的样本（准备阶段的登录、取令牌不计入成绩），时间粒度 1 秒，便于短时间的运行看图；原始 CSV 仍包含全部样本 -->
+                            <propertiesReportGenerator>
+                                <jmeter.reportgenerator.sample_filter>^加压-.*</jmeter.reportgenerator.sample_filter>
+                                <jmeter.reportgenerator.overall_granularity>1000</jmeter.reportgenerator.overall_granularity>
+                            </propertiesReportGenerator>
                             <!-- 压测账号口令不写进脚本，运行时用 -Dbench.password=... 传入 -->
                             <propertiesUser>
                                 <bench.password>${bench.password}</bench.password>
