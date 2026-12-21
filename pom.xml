@@ -188,6 +188,8 @@
                             <jmeterVersion>5.6.3</jmeterVersion>
                             <!-- 默认不生成 HTML 报告（插件的 generateReports 默认为 false）；开启后报告写到 target/jmeter/reports -->
                             <generateReports>true</generateReports>
+                            <!-- 结果文件名的时间部分带到秒（插件默认只到日期，同一天的多轮运行会共用并覆盖同一个 CSV）；格式为 Joda-Time 写法，不含冒号，Windows 下可用 -->
+                            <resultsFileNameDateFormat>yyyyMMdd-HHmmss</resultsFileNameDateFormat>
                             <!-- 报告只统计“加压-”开头的样本（准备阶段的登录、取令牌不计入成绩），时间粒度 1 秒，便于短时间的运行看图；原始 CSV 仍包含全部样本 -->
                             <propertiesReportGenerator>
                                 <jmeter.reportgenerator.sample_filter>^加压-.*</jmeter.reportgenerator.sample_filter>
