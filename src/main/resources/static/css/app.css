@@ -148,6 +148,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .duo > section.card:last-child { display: flex; flex-direction: column; }
 .duo .legend + .tip { margin-top: auto; }
 
+/* 欢迎页：书本和学士帽淡色背景图案，放大后靠右下角，边缘略超出页面 */
+.content.home { position: relative; isolation: isolate; }
+.content.home::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: .1; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='50 45 150 135' fill='%230a6cff'%3E%3Crect x='50' y='165' width='150' height='10' rx='5' opacity='.5'/%3E%3Crect x='70' y='145' width='110' height='20' rx='4'/%3E%3Crect x='80' y='125' width='96' height='20' rx='4' opacity='.5'/%3E%3Cpath d='M125 55L190 83L125 111L60 83Z'/%3E%3Cpath d='M92 101V122Q125 140 158 122V101L125 115Z' opacity='.7'/%3E%3Cpath d='M178 88V126' stroke='%230a6cff' stroke-width='3'/%3E%3Ccircle cx='178' cy='126' r='5'/%3E%3C/svg%3E") no-repeat right -24px bottom -36px / min(740px, 60%); }
+
 /* 403 页：不放边栏，卡片居中 */
 .content.center { display: flex; align-items: center; justify-content: center; }
 .errorcard { padding: 28px 48px; text-align: center; }
