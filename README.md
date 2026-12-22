@@ -27,7 +27,69 @@ Java 17、Maven、Spring Boot 4.1.3、Spring Security、Thymeleaf、MyBatis-Plus
 
 - JDK 17（只支持 17：用其他版本启动会被启动检查拦下并提示怎么改。IDEA 里在 File > Project Structure > Project 把 SDK 选成 17；终端运行前先把 `JAVA_HOME` 指向 JDK 17）
 - 本机 MySQL（默认连接 `localhost:3306`，库名 `ces`）
-- 本机 Redis（默认连接 `localhost:6379`）
+- 本机 Redis 6.2 或更高（默认连接 `localhost:6379`）
+
+## Windows 快速搭建（机房 / 展示用）
+
+前提：已安装 IDEA、JDK 17、MySQL（建议 8.0 或更高）。Redis 由脚本准备。第一次运行需要联网。
+
+### 1. 打开项目
+
+用 IDEA 打开项目根目录（能看到 `pom.xml` 和 `mvnw.cmd`），在 **文件 > 项目结构 > 项目** 里把 SDK 选为 17。
+
+### 2. 配置数据库密码
+
+在 IDEA 终端（PowerShell）里运行，然后打开生成的文件，填上本机 MySQL 密码（展示或截图时不要打开这个文件）：
+
+```powershell
+Copy-Item src\main\resources\application-secret.yml.example src\main\resources\application-secret.yml
+```
+
+默认账号是 `root`，地址是 `localhost:3306`。
+
+### 3. 建库并导入数据
+
+在 IDEA 数据库面板里连接 MySQL，先执行：
+
+```sql
+CREATE DATABASE IF NOT EXISTS ces CHARACTER SET utf8mb4;
+```
+
+再依次对整个文件右键运行：`src/main/resources/db/schema.sql`、`src/main/resources/db/data.sql`。
+
+注意：`schema.sql` 会删表重建，清掉已有数据；`data.sql` 不能重复执行，要重来就两个文件按顺序再执行一次。选课时间按执行时刻计算，展示当天执行最稳妥。
+
+### 4. 启动 Redis（6380 端口）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-redis.ps1
+```
+
+脚本下载社区版 Redis 8.10.3（非官方构建）并启动。**这个终端窗口保持打开**。排队层需要 Redis 6.2 或更高，连到旧版会一直停在“排队中”。
+
+### 5. 启动应用
+
+在 IDEA 运行配置 `CourseEnrollmentSystemApplication` 的 **程序实参** 里填下面一整行（开启全部流量治理层和监控页），然后运行：
+
+```text
+--spring.data.redis.port=6380 --traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true
+```
+
+只想看无保护版时，只保留第一个参数。
+
+### 6. 访问
+
+- 登录页：<http://localhost:8080>，测试账号 `admin`、`2024001`、`2024002`、`2025001`，密码 `123456`。
+- 流量监控页（管理员登录后）：<http://localhost:8080/admin/traffic>
+
+### 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 提示“本项目需要 JDK 17” | 终端里执行 `$env:JAVA_HOME="JDK17的安装路径"` 后重试 |
+| `mvn.cmd` 无法识别 | 文件名是 `mvnw.cmd`：`.\mvnw.cmd validate` |
+| 一直“排队中”，控制台报 `RedisSystemException` | 应用连到了旧版 Redis，检查程序实参里的 6380 |
+| 连不上 Redis | 确认第 4 步的窗口还开着 |
 
 ## 快速开始
 
