@@ -165,7 +165,23 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
 
 测试使用独立的测试库和 Redis 1 号库，不会触碰开发数据：
 
-1. 创建测试库 `ces_test`：把 `schema.sql` 第一行 `USE ces;` 改成 `USE ces_test;` 后执行。
+1. 创建测试库 `ces_test` 并导入表结构（只做一次，表结构有改动时重做）。`schema.sql` 第一行是 `USE ces;`，下面的命令在导入时换成 `ces_test`，不用改原文件。**会删除并重建 `ces_test` 里的表。**
+
+   macOS：
+
+   ```bash
+   mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS ces_test CHARACTER SET utf8mb4"
+   sed 's/^USE ces;/USE ces_test;/' src/main/resources/db/schema.sql | mysql -u root -p --default-character-set=utf8mb4
+   ```
+
+   Windows（PowerShell），先生成一份指向测试库的副本：
+
+   ```powershell
+   New-Item -ItemType Directory -Force target | Out-Null
+   (Get-Content -Encoding UTF8 src\main\resources\db\schema.sql) -replace '^USE ces;', 'USE ces_test;' | Set-Content -Encoding UTF8 target\schema_test.sql
+   ```
+
+   然后在 IDEA 数据库面板里执行 `CREATE DATABASE IF NOT EXISTS ces_test CHARACTER SET utf8mb4;`，再对 `target\schema_test.sql` 整个文件右键运行。
 2. 运行：
 
    macOS：
@@ -346,11 +362,18 @@ scripts
 traffic:
   rate-limit:
     enabled: false
+    per-user-per-second: 2      # 每个学生每秒最多几次选课请求
+    global-per-second: 200      # 全局令牌桶每秒补充的令牌数
+    global-capacity: 200        # 全局令牌桶容量（允许的瞬间突发量）
   cache:
     enabled: false
+    ttl-seconds: 2              # 可选课程缓存的过期时间（秒）
   queue:
-    enabled: false
-    async: false
+    enabled: false              # 排队层总开关（预减库存、队列、消费者）
+    async: false                # enabled 为 true 时有效：false 同步落库，true 异步落库
+    consume-interval-ms: 100    # 消费者两批之间的间隔（毫秒）
+    consume-batch-size: 20      # 每批最多处理的请求数
+    status-ttl-seconds: 600     # 排队状态在 Redis 中保留的时间（秒）
   monitor:
     enabled: false
     file-log-enabled: false
