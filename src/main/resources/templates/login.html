@@ -2,39 +2,27 @@
 <html lang="zh" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>选课系统登录</title>
-    <style>
-        body { font-family: sans-serif; background: #f2f4f8; display: flex;
-            justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .box { background: #fff; padding: 32px 40px; border-radius: 12px;
-            box-shadow: 0 4px 16px rgba(0,0,0,.1); width: 300px; }
-        h2 { text-align: center; margin-top: 0; }
-        input { width: 100%; padding: 10px; margin: 8px 0 16px; box-sizing: border-box; }
-        button { width: 100%; padding: 10px; background: #4a7bf7; color: #fff;
-            border: none; border-radius: 6px; cursor: pointer; }
-        .error { color: #d33; text-align: center; }
-        .warn { background: #fff7e0; border: 1px solid #f0d58a; padding: 8px 12px;
-            border-radius: 6px; font-size: 14px; }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
-<div class="box">
-    <h2>课程选课系统</h2>
+<body class="login">
+<main class="loginbox">
+    <h1>课程选课系统</h1>
+    <p class="sub">使用学号或账号登录</p>
 
     <p class="warn" th:if="${param.expired != null}">
         登录已失效（可能是长时间未操作），请重新登录。上一次未保存的修改<b>没有</b>被提交。
     </p>
     <p class="warn" th:if="${param.logout != null}">已退出登录。</p>
+    <p class="error" th:if="${param.error != null}">账号或密码错误</p>
 
     <!-- th:action 会自动带上 CSRF 令牌 -->
     <form th:action="@{/login}" method="post">
-        <label>学号 / 账号</label>
-        <input type="text" name="studentNo" required>
-        <label>密码</label>
-        <input type="password" name="password" required>
-        <p class="error" th:if="${param.error != null}">账号或密码错误</p>
-        <button type="submit">登录</button>
+        <input type="text" name="studentNo" placeholder="学号 / 账号" aria-label="学号 / 账号" required>
+        <input type="password" name="password" placeholder="密码" aria-label="密码" required>
+        <button type="submit" class="primary">登录</button>
     </form>
-</div>
+</main>
 </body>
 </html>

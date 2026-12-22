@@ -148,3 +148,16 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .content.center { display: flex; align-items: center; justify-content: center; }
 .errorcard { padding: 28px 48px; text-align: center; }
 .errorcard h2 { margin-bottom: 8px; }
+
+/* 登录页：白底，单列居中，不套卡片 */
+body.login { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 24px; background: #fff; color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+.loginbox { width: 100%; max-width: 360px; text-align: center; }
+.loginbox h1 { margin: 0; font-size: 28px; }
+.loginbox .sub { margin: 6px 0 28px; color: var(--sub); font-size: 16px; }
+.loginbox form { display: flex; flex-direction: column; gap: 12px; }
+.loginbox input { width: 100%; height: 52px; padding: 0 16px; font: inherit; font-size: 16px;
+    border: 1px solid #86868b; border-radius: 12px; background: #fff; color: var(--text); }
+.loginbox input:focus { outline: 3px solid rgba(10,108,255,.3); border-color: var(--blue); }
+.loginbox button { height: 40px; margin-top: 16px; }
