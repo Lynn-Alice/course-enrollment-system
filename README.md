@@ -91,6 +91,62 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-redis.ps1
 | 一直“排队中”，控制台报 `RedisSystemException` | 应用连到了旧版 Redis，检查程序实参里的 6380 |
 | 连不上 Redis | 确认第 4 步的窗口还开着 |
 
+## macOS 开始指南
+
+以下命令在项目根目录执行。需要先装好 IDEA 和 [Homebrew](https://brew.sh)。
+
+### 1. 安装依赖
+
+已经装过的跳过，避免重复安装 MySQL 导致端口冲突。
+
+```bash
+brew install --cask temurin@17
+brew install mysql redis
+brew services start mysql
+brew services start redis
+```
+
+让当前终端使用 JDK 17，并确认版本（Redis 需要 6.2 或更高）：
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+./mvnw -v
+redis-cli ping
+redis-cli info server | grep redis_version
+```
+
+### 2. 配置数据库密码
+
+```bash
+cp -n src/main/resources/application-secret.yml.example src/main/resources/application-secret.yml
+```
+
+打开 `application-secret.yml`，填上 MySQL `root` 的密码。用 Homebrew 新装的 MySQL 默认没有密码，可以运行 `mysql_secure_installation` 设置一个。
+
+### 3. 建库并导入数据
+
+**会删除并重建 `ces` 里的表，已有数据会丢失。** 每条命令都会提示输入密码：
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS ces CHARACTER SET utf8mb4"
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/schema.sql
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sql
+```
+
+如果提示找不到 `mysql`（官网安装包常见），把命令里的 `mysql` 换成 `/usr/local/mysql/bin/mysql`。也可以用 IDEA 数据库面板依次运行这两个 `.sql` 文件。
+
+### 4. 启动应用
+
+开启全部流量治理层和监控页：
+
+```bash
+./mvnw spring-boot:run "-Dspring-boot.run.arguments=--traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true"
+```
+
+只想看无保护版时运行 `./mvnw spring-boot:run`。在 IDEA 里启动时，把同样的参数填进运行配置的 **程序实参**。
+
+访问地址和测试账号与上面 Windows 第 6 步相同。按 `Ctrl+C` 停止应用。
+
 ## 快速开始
 
 1. 克隆项目后，复制 `src/main/resources/application-secret.yml.example` 为 `src/main/resources/application-secret.yml`，填写自己的数据库密码（该文件已被 Git 排除，不会被提交；文件缺失时应用无法启动）。
