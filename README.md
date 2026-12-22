@@ -7,6 +7,7 @@ Java 后端开发技术课程的期末项目。选课系统本应让每位学生
 - **登录与权限**：Spring Security 表单登录，BCrypt 密码，管理员 / 学生两种角色，Web 授权加方法授权，会话 30 分钟空闲超时。
 - **管理端**（`/admin/**`）：课程的新增、编辑、删除、发布与取消发布；每门课下按年级和轮次管理选课批次（开放时间、名额）。
 - **学生端**（`/student/**`）：只看到本年级、已发布课程的批次；在开放时间内选课；查看我的选课；排队模式下查看排队进度。
+- **流量监控**：管理员页面 `/admin/traffic` 展示各类选课结果的累计数、最近 60 秒每秒请求数、队列长度，以及各批次的数据库与 Redis 库存；另有可选的文件日志。监控开关和文件日志默认关闭。
 - **流量治理五层**：
 
 | 层 | 内容 | 开关 |
@@ -17,7 +18,7 @@ Java 后端开发技术课程的期末项目。选课系统本应让每位学生
 | 4 排队 | Redis 预减库存，选课请求入队，消费者按固定速度异步落库，页面轮询排队状态 | `traffic.queue.enabled`、`traffic.queue.async` |
 | 5 兜底 | `UPDATE ... WHERE stock > 0` 加 `(user_id, course_id)` 唯一索引，保证不超卖、不重复选课 | 始终开启 |
 
-  前四层的开关默认全部关闭（即"无保护版"），压测时逐层打开对比。Redis 出现故障时，这些加速和保护手段会放行或回退到数据库。
+  第 2～4 层的开关默认全部关闭（即"无保护版"），压测时逐层打开对比。Redis 出现故障时，这些加速和保护手段会放行或回退到数据库。
 
 ## 技术栈
 
@@ -25,7 +26,7 @@ Java 17、Maven、Spring Boot 4.1.3、Spring Security、Thymeleaf、MyBatis-Plus
 
 ## 运行环境要求
 
-- JDK 17（只支持 17：用其他版本启动会被启动检查拦下并提示怎么改。IDEA 里在 File > Project Structure > Project 把 SDK 选成 17；终端运行前先把 `JAVA_HOME` 指向 JDK 17）
+- JDK 17（只支持 17：用其他版本启动会被启动检查拦下并提示怎么改。IDEA 里在 **文件 > 项目结构 > 项目** 把 SDK 选成 17；终端运行前先把 `JAVA_HOME` 指向 JDK 17）
 - 本机 MySQL（默认连接 `localhost:3306`，库名 `ces`）
 - 本机 Redis 6.2 或更高（默认连接 `localhost:6379`）
 
@@ -167,9 +168,19 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
 1. 创建测试库 `ces_test`：把 `schema.sql` 第一行 `USE ces;` 改成 `USE ces_test;` 后执行。
 2. 运行：
 
+   macOS：
+
    ```bash
-   ./mvnw test -Dtest='EnrollmentPreDeductTests,EnrollmentSwitchOffTests,EnrollmentRedisDownTests,EnrollmentQueueFlowTests,EnrollmentQueueConcurrencyTests,EnrollmentQueueStatusTests'
+   ./mvnw test -Dtest='Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests'
    ```
+
+   Windows（PowerShell）：
+
+   ```powershell
+   .\mvnw.cmd test "-Dtest=Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests"
+   ```
+
+以上覆盖选课、流量监控和 Java 版本检查。冒烟测试 `CourseEnrollmentSystemApplicationTests` 连接开发库 `ces`，不在其中。
 
 测试前后会清空 `ces_test` 的数据表和 Redis 1 号库，并且在连接的不是测试库时直接中止。
 
@@ -303,8 +314,8 @@ mysql -u root -p -t ces_bench -e "SELECT COUNT(*) pairs, SUM(a.request_time > b.
 
 ```
 src/main/java/edu/wzbc/enrollment
-├── config        配置（MyBatis-Plus、Spring Security、缓存、流量治理开关等）
-├── controller    登录、管理端、学生端控制器
+├── config        配置（MyBatis-Plus、Spring Security、缓存、流量治理开关、文件日志、Java 版本检查等）
+├── controller    登录、管理端（含流量监控）、学生端控制器
 ├── entity        Course、SelectBatch、Enrollment、User
 ├── filter        RateLimitFilter（限流过滤器）
 ├── runner        StockWarmUpRunner（启动预热）、EnrollQueueConsumer（队列消费者）
@@ -314,13 +325,22 @@ src/main/java/edu/wzbc/enrollment
 └── vo            页面与接口用的视图对象
 src/main/resources
 ├── application.yml           主配置（含 traffic.* 流量治理开关）
-├── db                        schema.sql、data.sql
+├── application-bench*.yml    压测公共配置与五个场景
+├── application-secret.yml.example  私密配置模板
+├── db                        建表与测试数据（schema、data）、压测脚本（bench-init、bench-reset、bench-check）
+├── META-INF                  spring.factories（注册启动时的 Java 版本检查）
 └── templates                 Thymeleaf 页面
+src/test
+├── java                      自动化测试
+├── resources                 application-test.yml
+└── jmeter                    压测脚本 enroll.jmx 与账号表 students.csv
+scripts
+└── start-redis.ps1           Windows 下下载并启动 Redis
 ```
 
 ## 配置说明
 
-流量治理开关集中在 `application.yml` 的 `traffic.*` 下：
+流量治理和监控开关集中在 `application.yml` 的 `traffic.*` 下：
 
 ```yaml
 traffic:
@@ -331,6 +351,14 @@ traffic:
   queue:
     enabled: false
     async: false
+  monitor:
+    enabled: false
+    file-log-enabled: false
+    # log-dir: logs
 ```
+
+- `traffic.monitor.enabled`：监控总开关。关闭时只累计个人限流和全局限流次数。
+- `traffic.monitor.file-log-enabled`：文件日志开关，独立于总开关；打开后每个选课结果往 `traffic.log` 写一行，压测时应关闭。
+- `traffic.monitor.log-dir`：日志目录，默认 `logs`，相对于启动应用时的工作目录。
 
 数据库密码等私密配置不放在 `application.yml` 中，统一放在被 Git 排除的 `application-secret.yml`。
