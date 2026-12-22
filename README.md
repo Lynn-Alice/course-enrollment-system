@@ -173,6 +173,132 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
 
 测试前后会清空 `ces_test` 的数据表和 Redis 1 号库，并且在连接的不是测试库时直接中止。
 
+## 压测方法与结论
+
+### 方法
+
+- **目标**：逐层打开流量治理机制，对比同一批请求下的正确性、结果分布、响应时间和公平性。
+- **数据**：1000 个虚构学生抢 1 个批次的 100 个名额。
+- **工具**：JMeter 5.6.3（`jmeter-maven-plugin` 3.8.0，`bench` profile），脚本为 `src/test/jmeter/enroll.jmx`。
+- **过程**：准备阶段登录并取 CSRF 令牌（不计入成绩）；之后用同步定时器让 1000 个线程同时放行，每人打开一次课程页、提交一次选课。
+- **轮次**：每个场景重启应用后预热 1 轮（不计入），再正式跑 3 轮，取中位数。每轮前重置数据，每轮后对账。
+- **环境**：应用、MySQL、Redis、JMeter 在同一台 Mac 上；应用在 IDEA 中启动，带 `-XX:TieredStopAtLevel=1`。
+
+| 场景 | profile | 限流 | 缓存 | 预减库存 | 异步排队 |
+|---|---|---|---|---|---|
+| 1 无保护基线 | `bench-1-baseline` | 关 | 关 | 关 | 关 |
+| 2 限流 | `bench-2-ratelimit` | 开 | 关 | 关 | 关 |
+| 3 限流加缓存 | `bench-3-cache` | 开 | 开 | 关 | 关 |
+| 4 预减库存（同步落库） | `bench-4-prededuct` | 开 | 开 | 开 | 关 |
+| 5 排队（异步落库） | `bench-5-queue` | 开 | 开 | 开 | 开 |
+
+限流参数为单人每秒 2 次、全局每秒 200 个、桶容量 200。
+
+### 结果
+
+每个数字是三轮中位数，时间单位为毫秒。响应时间只统计成功拿到响应的请求。
+
+| 场景 | 参与人数 | 连接级失败 | 成功 / 已受理 | 名额已满 | 全局限流 | 课程页平均 / P99 | 提交平均 / P99 |
+|---|---|---|---|---|---|---|---|
+| 1 | 997 | 3 | 100 | 897 | 0 | 205.6 / 452 | 224 / 329 |
+| 2 | 1000 | 0 | 100 | 221 | 679 | 257.3 / 509 | 180 / 407 |
+| 3 | 985 | 15 | 100 | 186 | 691 | 189.5 / 360 | 168.5 / 349 |
+| 4 | 1000 | 0 | 100 | 182 | 718 | 177.3 / 300 | 153.8 / 299 |
+| 5 | 984 | 16 | 100 | 156 | 728 | 125.9 / 187 | 118.5 / 187 |
+
+公平性用“严格倒序对数”衡量：100 条选课记录两两比较，先落库的请求到达时间反而更晚，记一对（共 4950 对，越少越好）。这组数据来自单独的补跑。
+
+| 场景 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| 三轮中位数（范围） | 2（2～7） | 2（0～3） | 7（2～8） | 27（21～30） | 0（0～0） |
+
+### 结论
+
+- **正确性**：每个正式轮次都恰好选上 100 人，对账通过，没有超卖和重复选课。
+- **快速拒绝**：场景 2～5 中约七成参与者的提交被全局限流挡下，到达业务层的请求明显减少。
+- **响应时间**：场景 5 的中位数最低；场景 2 到 5 依次下降。场景 2 的课程页反而比基线慢，原因未分析。
+- **公平性**：各场景倒序都很少；场景 4 偏高，原因未核实。场景 5 的取时间方式与 1～4 不同，不能直接比较。
+
+**解读时的限制**：单机测试，每个场景只有 3 轮，没有做显著性检验。场景 5 的提交时间只包含受理，不包含落库。耗时里混有被限流的快速响应。部分轮次出现连接级失败，原因未查明，数据库对账始终通过。
+
+## 复现压测（macOS）
+
+先按上面的 macOS 开始指南装好依赖。压测使用独立的 `ces_bench` 库和 Redis 2 号库；**下面的命令会清空它们，请确认里面没有要保留的数据**。
+
+### 1. 建压测库（只做一次）
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS ces_bench CHARACTER SET utf8mb4"
+sed 's/^USE ces;/USE ces_bench;/' src/main/resources/db/schema.sql | mysql -u root -p --default-character-set=utf8mb4
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/bench-init.sql
+```
+
+### 2. 按场景启动应用
+
+在 IDEA 运行配置的程序实参中填写对应场景的一整行（换场景时停掉应用，改完再启动）：
+
+**场景 1 无保护基线**
+
+```text
+--spring.profiles.active=bench,bench-1-baseline --traffic.monitor.enabled=true
+```
+
+**场景 2 限流**
+
+```text
+--spring.profiles.active=bench,bench-2-ratelimit --traffic.monitor.enabled=true
+```
+
+**场景 3 限流加缓存**
+
+```text
+--spring.profiles.active=bench,bench-3-cache --traffic.monitor.enabled=true
+```
+
+**场景 4 预减库存（同步落库）**
+
+```text
+--spring.profiles.active=bench,bench-4-prededuct --traffic.monitor.enabled=true
+```
+
+**场景 5 排队（异步落库）**
+
+```text
+--spring.profiles.active=bench,bench-5-queue --traffic.monitor.enabled=true
+```
+
+### 3. 每一轮运行前重置
+
+```bash
+redis-cli -n 2 LLEN enroll:queue   # 应为 0，否则等待落库完成
+mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/bench-reset.sql
+redis-cli -n 2 FLUSHDB
+redis-cli -n 2 SET batch:stock:1 100   # 只有场景 4、5 需要
+rm -rf target/jmeter/reports/enroll    # 需要保留上一轮报告时先备份
+```
+
+然后以 `bench_admin` 登录监控页 `/admin/traffic`，点“清零统计”。
+
+### 4. 运行 JMeter
+
+压测账号的虚构口令见 `bench-init.sql` 开头注释。
+
+```bash
+export BENCH_PW='Bench#2026'
+./mvnw -Pbench jmeter:configure jmeter:jmeter -Dbench.password="$BENCH_PW" -Dthreads=1000 -Drampup=60 -Dsync.timeout=180000 -DselectConfiguration=default-cli
+```
+
+第一次建议先用 `-Dthreads=10 -Drampup=5 -Dsync.timeout=60000` 冒烟。结果 CSV 在 `target/jmeter/results/`，HTML 报告在 `target/jmeter/reports/`。`BUILD SUCCESS` 不代表没有失败请求，要看报告的错误数。
+
+### 5. 对账和查公平性
+
+```bash
+mysql -u root -p -t < src/main/resources/db/bench-check.sql
+mysql -u root -p -t ces_bench -e "SELECT COUNT(*) pairs, SUM(a.request_time > b.request_time) strict_inversions FROM enrollment a JOIN enrollment b ON a.id < b.id"
+```
+
+场景 5 要等队列清空后再执行。`stock_consistent` 和 `no_oversell` 应为 1，重复选课查询应无结果。
+
 ## 目录结构
 
 ```
