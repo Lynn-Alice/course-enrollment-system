@@ -143,3 +143,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .seg { width: 100%; }
 .legend span { display: inline-block; margin-right: 14px; font-size: 13px; }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; }
+
+/* 403 页：不放边栏，卡片居中 */
+.content.center { display: flex; align-items: center; justify-content: center; }
+.errorcard { padding: 28px 48px; text-align: center; }
+.errorcard h2 { margin-bottom: 8px; }

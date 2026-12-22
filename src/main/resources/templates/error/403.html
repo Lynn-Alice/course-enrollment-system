@@ -2,11 +2,17 @@
 <html lang="zh" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>403 无权访问</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
-<h3>403 无权访问</h3>
-<p>你没有权限访问该页面。</p>
-<a th:href="@{/}">返回首页</a>
+<body class="app">
+<main class="content center">
+  <div class="card errorcard">
+    <h2>403 无权访问</h2>
+    <p class="tip">你没有权限访问该页面。</p>
+    <a th:href="@{/}">返回首页</a>
+  </div>
+</main>
 </body>
 </html>
