@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 学生端边栏。active 是当前页面：home、courses、my -->
+<nav class="sidebar" th:fragment="student(active)">
+    <div class="brand">课程选课系统</div>
+    <a th:href="@{/student/index}" th:classappend="${active == 'home'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h9V6.5"/></svg>首页</a>
+    <a th:href="@{/student/courses}" th:classappend="${active == 'courses'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M2.5 3h4a1.5 1.5 0 0 1 1.5 1.5V13.5a2 2 0 0 0-2-1.5H2.5zM13.5 3h-4A1.5 1.5 0 0 0 8 4.5V13.5a2 2 0 0 1 2-1.5h3.5z"/></svg>可选课程</a>
+    <a th:href="@{/student/my}" th:classappend="${active == 'my'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M3 2.5h10v11H3zM5.5 8l1.8 1.8L10.8 6"/></svg>我的选课</a>
+
+    <form th:action="@{/logout}" method="post" onsubmit="try { sessionStorage.clear(); } catch (e) {}">
+        <div class="who" th:text="${currentUser.name}"></div>
+        <button type="submit">退出登录</button>
+    </form>
+</nav>
+
+<!-- 管理端边栏。active 是当前页面：home、courses、add、traffic -->
+<nav class="sidebar" th:fragment="admin(active)">
+    <div class="brand">课程选课系统</div>
+    <a th:href="@{/admin/index}" th:classappend="${active == 'home'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h9V6.5"/></svg>首页</a>
+    <a th:href="@{/admin/course/list}" th:classappend="${active == 'courses'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>课程管理</a>
+    <a th:href="@{/admin/course/add}" th:classappend="${active == 'add'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>新增课程</a>
+    <a th:href="@{/admin/traffic}" th:classappend="${active == 'traffic'} ? 'active'">
+        <svg viewBox="0 0 16 16"><path d="M2 13.5h12M4 13V9M8 13V3M12 13V6.5"/></svg>流量监控</a>
+
+    <form th:action="@{/logout}" method="post" onsubmit="try { sessionStorage.clear(); } catch (e) {}">
+        <div class="who" th:text="${currentUser.name}"></div>
+        <button type="submit">退出登录</button>
+    </form>
+</nav>
+</body>
+</html>

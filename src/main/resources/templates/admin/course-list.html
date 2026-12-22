@@ -3,69 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <title>课程管理</title>
-    <style>
-        .toolbar { display: flex; justify-content: space-between; align-items: center; width: 90%; }
-        .tabs a { margin-right: 16px; text-decoration: none; padding-bottom: 4px; }
-        .tabs a.active { font-weight: bold; border-bottom: 2px solid #4a7bf7; }
-        .tip { color: #666; font-size: 14px; }
-        .msg, .warn { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00;
-            padding: 8px 12px; border-radius: 6px; }
-        .msg { width: 90%; box-sizing: border-box; }
-        .warn { margin: 6px 0; }
-
-        details.course { width: 90%; border: 1px solid #ccc; border-radius: 8px;
-            padding: 0 16px; margin-top: 10px; }
-        details.course[open] { border-color: #4a7bf7; }
-        details.course > summary { cursor: pointer; padding: 12px 0; display: flex;
-            align-items: center; gap: 16px; list-style: none; }
-        details.course > summary::-webkit-details-marker { display: none; }
-        details.course > summary:hover { background: #f5f8ff; }
-        details.course > summary::before { content: '▶'; font-size: 12px; color: #4a7bf7;
-            transition: transform .15s; }
-        details.course[open] > summary::before { transform: rotate(90deg); }
-        details.course > summary .hint { margin-left: auto; font-size: 13px; color: #4a7bf7; }
-        details.course > summary .hint::after { content: '点击展开'; }
-        details.course[open] > summary .hint::after { content: '点击收起'; }
-
-        .cname { font-weight: bold; min-width: 140px; }
-        .meta, .count { color: #555; }
-        .tag { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
-        .tag-pub { background: #e3f6e8; color: #1c7a3a; }
-        .tag-draft { background: #fff1d6; color: #a16207; }
-        table { border-collapse: collapse; width: 100%; margin: 4px 0 14px; }
-        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
-        th { background: #f2f4f8; }
-        tr[hidden] { display: none; }
-        tr.edit-row td { background: #f7faff; }
-        tr.edit-row select, tr.edit-row input { padding: 4px; }
-        .empty { color: #888; }
-        .actions { margin: 4px 0 8px; }
-        .actions a { font-size: 14px; }
-        .actions form { display: inline; margin-left: 14px; }
-        .del-course-btn { color: #c0392b; }
-        .pub-btn { color: #1c7a3a; }
-        .unpub-btn { color: #a16207; }
-
-        details.addbox { margin: 4px 0 14px; border: 1px dashed #4a7bf7;
-            border-radius: 6px; padding: 0 12px; }
-        details.addbox > summary { cursor: pointer; padding: 8px 0; color: #4a7bf7; list-style: none; }
-        details.addbox > summary::-webkit-details-marker { display: none; }
-        details.addbox[open] > summary { border-bottom: 1px solid #e2e8f5; margin-bottom: 8px; }
-        .batchform { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end;
-            padding-bottom: 6px; }
-        .batchform label { display: flex; flex-direction: column; font-size: 14px; gap: 4px; }
-        .batchform input, .batchform select { padding: 6px; }
-        .bnote { color: #888; font-size: 13px; margin: 0 0 10px; }
-
-        .del-btn { color: #c0392b; margin-left: 6px; }
-        .pager { margin-top: 16px; }
-        .pager a { margin: 0 8px; }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
+<body class="app">
+<nav th:replace="~{fragments/sidebar :: admin('courses')}"></nav>
+<main class="content">
 <h2>课程管理</h2>
-<p><a th:href="@{/admin/index}">返回管理端首页</a></p>
-<p><a th:href="@{/admin/course/add}">＋ 新增课程</a></p>
 <p class="msg" th:if="${msg}" th:text="${msg}"></p>
 
 <div class="toolbar">
@@ -134,7 +77,8 @@
     <p class="warn" th:if="${deleteError != null and openCourseId != null and openCourseId == c.id}"
        th:text="${deleteError}"></p>
 
-    <table th:unless="${bs == null}">
+    <div class="table-wrap" th:unless="${bs == null}">
+    <table>
         <tr>
             <th>开放年级</th><th>轮次</th><th>开始时间</th><th>结束时间</th><th>剩余 / 总名额</th><th>操作</th>
         </tr>
@@ -189,12 +133,13 @@
                            th:attr="form=${'eform-' + b.id}" th:value="${v.capacity}">
                 </td>
                 <td>
-                    <button type="submit" th:attr="form=${'eform-' + b.id}">提交</button>
-                    <button type="button" class="cancel-edit" th:attr="data-batch=${b.id}">取消</button>
+                    <button type="submit" class="primary" th:attr="form=${'eform-' + b.id}">提交</button>
+                    <button type="button" class="cancel-edit link" th:attr="data-batch=${b.id}">取消</button>
                 </td>
             </tr>
         </th:block>
     </table>
+    </div>
 
     <!-- 每个批次一个看不见的表单，只负责携带隐藏字段并提交 -->
     <form th:each="b : ${bs}" th:id="'eform-' + ${b.id}" class="eform" method="post"
@@ -254,8 +199,8 @@
                        th:value="${f != null ? f.capacity : ''}">
             </label>
 
-            <button type="submit">提交</button>
-            <button type="button" class="cancel-batch">取消</button>
+            <button type="submit" class="primary">提交</button>
+            <button type="button" class="cancel-batch link">取消</button>
         </form>
         <p class="bnote">选好开始时间后，结束时间会自动填为 4 小时后，也可以手动修改。没提交的内容不会被保留，刷新页面会回到查看界面。</p>
     </details>
@@ -269,6 +214,8 @@
     <a th:if="${page.current < page.pages}"
        th:href="@{/admin/course/list(pageNum=${page.current + 1}, status=${tab})}">下一页</a>
 </div>
+
+</main>
 
 <script th:inline="javascript">
     var openId = /*[[${openCourseId}]]*/ null;

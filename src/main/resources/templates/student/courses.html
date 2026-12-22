@@ -3,27 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <title>可选课程</title>
-    <style>
-        .msg, .error { padding: 8px 12px; border-radius: 6px; width: 90%; box-sizing: border-box; }
-        .msg { background: #e3f6e8; border: 1px solid #9fd8b0; color: #1c7a3a; }
-        .error { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00; }
-        .tip { color: #666; font-size: 14px; }
-        table { border-collapse: collapse; width: 90%; margin: 8px 0; }
-        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
-        th { background: #f2f4f8; }
-        .st-open { color: #1c7a3a; font-weight: bold; }
-        .st-mine { color: #4a7bf7; font-weight: bold; }
-        .st-queue { color: #c77700; font-weight: bold; }
-        .st-off { color: #888; }
-        .empty { color: #888; }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
+<body class="app">
+<nav th:replace="~{fragments/sidebar :: student('courses')}"></nav>
+<main class="content">
 <h2>可选课程</h2>
-<p>
-    <a th:href="@{/student/index}">返回学生首页</a>
-    ｜ <a th:href="@{/student/my}">我的选课</a>
-</p>
 
 <p class="msg" th:if="${msg}" th:text="${msg}"></p>
 <p class="error" th:if="${error}" th:text="${error}"></p>
@@ -35,7 +20,8 @@
 
 <p class="empty" th:if="${batches.isEmpty()}">目前没有向你所在年级开放的课程。</p>
 
-<table th:unless="${batches.isEmpty()}">
+<div class="card" th:unless="${batches.isEmpty()}">
+<table>
     <tr>
         <th>课程</th><th>教师</th><th>学分</th><th>轮次</th>
         <th>开始时间</th><th>结束时间</th><th>剩余 / 总名额</th><th>状态</th><th>操作</th>
@@ -56,7 +42,7 @@
             <!-- th:action 会自动带上 CSRF 令牌；点击先弹确认框 -->
             <form th:if="${b.canEnroll}" th:action="@{/student/enroll}" method="post">
                 <input type="hidden" name="batchId" th:value="${b.batchId}">
-                <button type="submit" class="enroll-btn"
+                <button type="submit" class="enroll-btn primary"
                         th:attr="data-msg=${'确定选《' + b.courseName + '》（' + b.roundName + '）吗？'}">选课</button>
             </form>
             <!-- 排队模式下，已经在这个批次上排队的，给一个回到排队状态页的入口 -->
@@ -64,6 +50,8 @@
         </td>
     </tr>
 </table>
+</div>
+</main>
 
 <script>
     document.querySelectorAll('.enroll-btn').forEach(function (btn) {

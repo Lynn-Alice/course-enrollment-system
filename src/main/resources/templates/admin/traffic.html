@@ -3,29 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <title>流量监控</title>
-    <style>
-        table { border-collapse: collapse; margin: 8px 0 16px; }
-        th, td { border: 1px solid #ccc; padding: 4px 12px; text-align: left; }
-        th { background: #f3f3f3; }
-        td.num { text-align: right; font-variant-numeric: tabular-nums; }
-        .msg { color: #1c7a3a; }
-        .err { color: #b00020; }
-        .tip { color: #666; font-size: 14px; }
-        .warn { background: #fff7e0; border: 1px solid #f0d58a; color: #8a5a00; padding: 6px 12px; border-radius: 4px; }
-        #chart { display: flex; align-items: flex-end; gap: 2px; height: 160px; padding: 4px;
-                 border-left: 1px solid #999; border-bottom: 1px solid #999; width: 720px; box-sizing: content-box; }
-        .bar { width: 10px; display: flex; flex-direction: column-reverse; height: 100%; justify-content: flex-start; }
-        .seg { width: 100%; }
-        .legend span { display: inline-block; margin-right: 14px; font-size: 14px; }
-        .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
+<body class="app">
+<nav th:replace="~{fragments/sidebar :: admin('traffic')}"></nav>
+<main class="content">
 <h2>流量监控</h2>
-<p>
-    <a th:href="@{/admin/index}">返回管理端首页</a>
-    ｜ <a th:href="@{/admin/course/list}">课程管理</a>
-</p>
 
 <p class="msg" th:if="${msg}" th:text="${msg}"></p>
 <p class="err" th:if="${error}" th:text="${error}"></p>
@@ -41,19 +24,26 @@
     <button type="submit">清零统计</button>
 </form>
 
+<div class="duo">
+<section class="card">
 <h3>各结果累计次数</h3>
 <table>
     <thead><tr><th>结果</th><th>次数</th></tr></thead>
     <tbody id="totalsBody"></tbody>
 </table>
 <p class="tip">「排队落库」是排队模式下消费者写数据库的最终结果；同一个请求会先计一次「已受理」，落库后再计一次成功或失败。</p>
+</section>
 
+<section class="card">
 <h3>最近 60 秒每秒请求数</h3>
 <p id="chartInfo" class="tip"></p>
 <div id="chart"></div>
 <p class="legend" id="legend"></p>
 <p class="tip">从左到右由旧到新，最右边是当前这一秒（还没走完）。鼠标放在柱子上可以看到各结果的次数。</p>
+</section>
+</div>
 
+<section class="card">
 <h3>各批次库存（已发布的课程）</h3>
 <p id="queueInfo"></p>
 <table>
@@ -63,6 +53,8 @@
     <tbody id="batchBody"></tbody>
 </table>
 <p class="tip">排队模式下，数据库库存会落后于 Redis 库存（落后多少取决于队列积压）；Redis 显示「—」表示排队层没打开或还没预热。</p>
+</section>
+</main>
 
 <script th:inline="javascript">
     var statsUrl = /*[[@{/admin/traffic/stats}]]*/ '';

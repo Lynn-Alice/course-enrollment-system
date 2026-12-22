@@ -3,23 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <title>我的选课</title>
-    <style>
-        table { border-collapse: collapse; width: 90%; margin: 8px 0; }
-        th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: center; }
-        th { background: #f2f4f8; }
-        .empty { color: #888; }
-    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
 </head>
-<body>
+<body class="app">
+<nav th:replace="~{fragments/sidebar :: student('my')}"></nav>
+<main class="content">
 <h2>我的选课</h2>
-<p>
-    <a th:href="@{/student/index}">返回学生首页</a>
-    ｜ <a th:href="@{/student/courses}">可选课程</a>
-</p>
 
 <p class="empty" th:if="${list.isEmpty()}">你还没有选上任何课程。</p>
 
-<table th:unless="${list.isEmpty()}">
+<div class="card" th:unless="${list.isEmpty()}">
+<table>
     <tr>
         <th>课程</th><th>教师</th><th>学分</th><th>轮次</th><th>选课时间</th>
     </tr>
@@ -31,5 +25,7 @@
         <td th:text="${#temporals.format(e.finishTime, 'yyyy-MM-dd HH:mm:ss')}"></td>
     </tr>
 </table>
+</div>
+</main>
 </body>
 </html>
