@@ -29,7 +29,20 @@ Java 17、Maven、Spring Boot 4.1.3、Spring Security、Thymeleaf、MyBatis-Plus
 - 本机 MySQL（默认连接 `localhost:3306`，库名 `ces`）
 - 本机 Redis 6.2 或更高（默认连接 `localhost:6379`）
 
-## Windows 快速搭建（机房 / 展示用）
+## 快速开始
+
+1. 克隆项目后，复制 `src/main/resources/application-secret.yml.example` 为 `src/main/resources/application-secret.yml`，填写自己的数据库密码（该文件已被 Git 排除，不会被提交；文件缺失时应用无法启动）。
+2. 创建名为 `ces` 的数据库（字符集建议 `utf8mb4`），依次执行 `src/main/resources/db/schema.sql` 和 `src/main/resources/db/data.sql`。注意：`schema.sql` 会删表重建，`data.sql` 不可重复执行。
+3. 启动 Redis。
+4. 在项目根目录运行：
+
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+5. 浏览器访问 <http://localhost:8080>。`data.sql` 里提供了测试账号 `admin`（管理员）、`2024001`、`2024002`（2024 级）、`2025001`（2025 级）及初始口令说明。
+
+## Windows 快速搭建
 
 前提：已安装 IDEA、JDK 17、MySQL（建议 8.0 或更高）。Redis 由脚本准备。第一次运行需要联网。
 
@@ -146,19 +159,6 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
 只想看无保护版时运行 `./mvnw spring-boot:run`。在 IDEA 里启动时，把同样的参数填进运行配置的 **程序实参**。
 
 访问地址和测试账号与上面 Windows 第 6 步相同。按 `Ctrl+C` 停止应用。
-
-## 快速开始
-
-1. 克隆项目后，复制 `src/main/resources/application-secret.yml.example` 为 `src/main/resources/application-secret.yml`，填写自己的数据库密码（该文件已被 Git 排除，不会被提交；文件缺失时应用无法启动）。
-2. 创建名为 `ces` 的数据库（字符集建议 `utf8mb4`），依次执行 `src/main/resources/db/schema.sql` 和 `src/main/resources/db/data.sql`。注意：`schema.sql` 会删表重建，`data.sql` 不可重复执行。
-3. 启动 Redis。
-4. 在项目根目录运行：
-
-   ```bash
-   ./mvnw spring-boot:run
-   ```
-
-5. 浏览器访问 <http://localhost:8080>。`data.sql` 里提供了测试账号 `admin`（管理员）、`2024001`、`2024002`（2024 级）、`2025001`（2025 级）及初始口令说明。
 
 ## 自动化测试
 
