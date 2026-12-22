@@ -137,12 +137,16 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .duo > section.card { margin: 0; }
 .duo th, .duo td { padding: 6px 10px; }
 @media (max-width: 900px) { .duo { grid-template-columns: minmax(0, 1fr); } }
-#chart { display: flex; align-items: flex-end; gap: 2px; height: 240px; padding: 4px 0;
+#chart { display: flex; align-items: flex-end; gap: 2px; height: 216px; padding: 4px 0;
     box-sizing: content-box; border-bottom: 1px solid var(--line); }
 .bar { display: flex; flex-direction: column-reverse; justify-content: flex-start; flex: 1; min-width: 0; height: 100%; }
 .seg { width: 100%; }
-.legend span { display: inline-block; margin-right: 14px; font-size: 13px; }
-.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; }
+.legend { display: grid; grid-template-columns: repeat(3, max-content); gap: 10px 32px; }
+.legend span { font-size: 15px; white-space: nowrap; }
+.legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; }
+/* 右侧卡片的说明文字贴底，和左侧卡片的说明对齐 */
+.duo > section.card:last-child { display: flex; flex-direction: column; }
+.duo .legend + .tip { margin-top: auto; }
 
 /* 403 页：不放边栏，卡片居中 */
 .content.center { display: flex; align-items: center; justify-content: center; }
