@@ -38,8 +38,8 @@ public interface EnrollmentService extends IService<Enrollment> {
      */
     EnrollStatusVO queryStatus(Long userId, Long batchId);
 
-    /** 排队状态页上显示的批次名称，形如 "《Java 程序设计》（第一轮）"；批次不存在时返回 null */
-    String batchTitle(Long batchId);
+    /** 排队状态页上显示的批次名称，形如 "《Java 程序设计》（第一轮）"；批次不存在、课程未发布或不对该年级开放时返回 null */
+    String batchTitle(Long batchId, Integer grade);
 
     /** 这个学生已经选上的课，最近选的排在前面 */
     List<MyEnrollmentVO> listMine(Long userId);

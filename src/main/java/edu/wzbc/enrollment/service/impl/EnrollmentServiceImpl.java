@@ -274,14 +274,16 @@ public class EnrollmentServiceImpl extends ServiceImpl<EnrollmentMapper, Enrollm
     }
 
     @Override
-    public String batchTitle(Long batchId) {
+    public String batchTitle(Long batchId, Integer grade) {
         SelectBatch batch = (batchId == null) ? null : batchMapper.selectById(batchId);
-        if (batch == null) {
+        if (batch == null || grade == null || !grade.equals(batch.getGrade())) {
             return null;
         }
         Course course = courseMapper.selectById(batch.getCourseId());
-        String courseName = (course == null) ? "（课程已不存在）" : course.getName();
-        return "《" + courseName + "》（" + batch.getRoundName() + "）";
+        if (course == null || !Integer.valueOf(1).equals(course.getStatus())) {
+            return null;
+        }
+        return "《" + course.getName() + "》（" + batch.getRoundName() + "）";
     }
 
     /** 校验这个批次现在能不能选：批次存在、课程已发布、年级对得上、在开放时间内。可以选返回 null，否则返回原因 */

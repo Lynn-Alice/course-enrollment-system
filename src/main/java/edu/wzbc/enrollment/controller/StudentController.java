@@ -69,8 +69,9 @@ public class StudentController {
 
     /** 排队状态页：页面本身不带结果，加载后用 JS 每秒问一次下面的状态接口 */
     @GetMapping("/queue")
-    public String queue(@RequestParam Long batchId, Model model, RedirectAttributes ra) {
-        String title = enrollmentService.batchTitle(batchId);
+    public String queue(@AuthenticationPrincipal LoginUser user, @RequestParam Long batchId,
+                        Model model, RedirectAttributes ra) {
+        String title = enrollmentService.batchTitle(batchId, user.getGrade());
         if (title == null) {
             ra.addFlashAttribute("error", "该批次不存在，可能已被删除");
             return "redirect:/student/courses";

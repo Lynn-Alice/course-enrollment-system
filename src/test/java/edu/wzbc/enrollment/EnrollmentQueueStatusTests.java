@@ -282,6 +282,24 @@ class EnrollmentQueueStatusTests extends AbstractEnrollmentTest {
                 .andExpect(status().is3xxRedirection());
     }
 
+    @Test
+    @DisplayName("草稿课程或其他年级的批次：排队状态页不显示名称，重定向回课程页")
+    void invisibleBatchRedirectsBack() throws Exception {
+        SelectBatch draft = newBatch(newCourse(0).getId(), 3);
+        SelectBatch otherGrade = publishedBatch(3);
+        otherGrade.setGrade(GRADE + 1);
+        batchMapper.updateById(otherGrade);
+        User u = newUsers(1).get(0);
+
+        for (SelectBatch b : List.of(draft, otherGrade)) {
+            mockMvc.perform(get("/student/queue")
+                            .param("batchId", String.valueOf(b.getId()))
+                            .with(user(new LoginUser(u))))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/student/courses"));
+        }
+    }
+
     /** 这个学生在课程页上看到的、某个批次那一行 */
     private AvailableBatchVO row(User user, SelectBatch batch) {
         return enrollmentService.listAvailable(user.getId(), GRADE).stream()
