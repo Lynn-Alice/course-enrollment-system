@@ -150,15 +150,26 @@ public class SelectBatchServiceImpl extends ServiceImpl<SelectBatchMapper, Selec
 
         try {
             // 只更新这几项；剩余名额 = 总名额 - 已选人数，由代码算出来，不信任表单
-            this.lambdaUpdate()
+            boolean updated = this.lambdaUpdate()
                     .eq(SelectBatch::getId, b.getId())
+                    // 上面统计人数之后可能又有人选上，这里在写入的同时再检查一次：调整后的剩余名额不能小于 0
+                    .apply("stock + ({0} - capacity) >= 0", b.getCapacity())
                     .set(SelectBatch::getGrade, b.getGrade())
                     .set(SelectBatch::getRoundName, b.getRoundName())
                     .set(SelectBatch::getStartTime, b.getStartTime())
                     .set(SelectBatch::getEndTime, b.getEndTime())
+                    // 按总名额的差值调整剩余名额，不用之前统计的人数去覆盖。
+                    // MySQL 按书写顺序执行 SET，这一行必须放在修改 capacity 之前
+                    .setSql("stock = stock + ({0} - capacity)", b.getCapacity())
                     .set(SelectBatch::getCapacity, b.getCapacity())
-                    .set(SelectBatch::getStock, b.getCapacity() - (int) enrolled)
                     .update();
+            if (!updated) {
+                long latest = enrollmentMapper.selectCount(
+                        new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getBatchId, b.getId()));
+                return latest > b.getCapacity()
+                        ? "已有 " + latest + " 位学生选了这个批次，总名额不能小于 " + latest
+                        : "修改失败，这个批次刚刚被改动过，请刷新页面后重试";
+            }
         } catch (DuplicateKeyException e) {
             return conflictMessage(b);
         }
