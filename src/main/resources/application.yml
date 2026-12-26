@@ -20,6 +20,7 @@ spring:
     redis:
       host: localhost
       port: 6379
+      timeout: 2s   # Redis 命令超时：Redis 中途不可用时尽快报错，让选课改走数据库
   thymeleaf:
     cache: false
 
