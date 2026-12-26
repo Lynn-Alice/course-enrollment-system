@@ -159,7 +159,15 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
 ./mvnw spring-boot:run "-Dspring-boot.run.arguments=--traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true"
 ```
 
-只想看无保护版时运行 `./mvnw spring-boot:run`。在 IDEA 里启动时，把同样的参数填进运行配置的 **程序实参**。
+只想看无保护版时运行 `./mvnw spring-boot:run`。
+
+在 IDEA 里启动时，不要粘贴上面的整条命令，只把下面一整行填进运行配置的 **程序实参**：
+
+```text
+--traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true
+```
+
+演示排队过程时，可以在这一行末尾加上 `--traffic.queue.consume-interval-ms=5000`（先留一个空格），让“排队中”状态停留得久一些。
 
 访问地址和测试账号与上面 Windows 第 6 步相同。按 `Ctrl+C` 停止应用。
 

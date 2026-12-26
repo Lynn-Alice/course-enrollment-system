@@ -161,7 +161,15 @@ Turn on all traffic governance layers and the monitoring page:
 ./mvnw spring-boot:run "-Dspring-boot.run.arguments=--traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true"
 ```
 
-For the unprotected version, run `./mvnw spring-boot:run`. When starting from IDEA, put the same arguments into **Program arguments** in the run configuration.
+For the unprotected version, run `./mvnw spring-boot:run`.
+
+When starting from IDEA, do not paste the whole command above. Put only the following line into **Program arguments** in the run configuration:
+
+```text
+--traffic.monitor.enabled=true --traffic.rate-limit.enabled=true --traffic.cache.enabled=true --traffic.queue.enabled=true --traffic.queue.async=true
+```
+
+To demonstrate queuing, append `--traffic.queue.consume-interval-ms=5000` to this line (after a space) so that the queued state stays visible longer.
 
 The address and test accounts are the same as in step 6 of the Windows setup. Press `Ctrl+C` to stop the application.
 
