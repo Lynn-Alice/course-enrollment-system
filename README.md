@@ -187,16 +187,16 @@ mysql -u root -p --default-character-set=utf8mb4 < src/main/resources/db/data.sq
    macOS：
 
    ```bash
-   ./mvnw test -Dtest='Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests'
+   ./mvnw test -Dtest='Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests,BatchUpdateConcurrencyTests'
    ```
 
    Windows（PowerShell）：
 
    ```powershell
-   .\mvnw.cmd test "-Dtest=Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests"
+   .\mvnw.cmd test "-Dtest=Enrollment*Tests,TrafficMonitor*,JavaVersionGuardTests,BatchUpdateConcurrencyTests"
    ```
 
-以上覆盖选课、流量监控和 Java 版本检查。冒烟测试 `CourseEnrollmentSystemApplicationTests` 连接开发库 `ces`，不在其中。
+以上覆盖选课、流量监控、Java 版本检查和编辑批次的并发处理。冒烟测试 `CourseEnrollmentSystemApplicationTests` 连接开发库 `ces`，不在其中。
 
 测试前后会清空 `ces_test` 的数据表和 Redis 1 号库，并且在连接的不是测试库时直接中止。
 
@@ -345,6 +345,7 @@ src/main/resources
 ├── application-secret.yml.example  私密配置模板
 ├── db                        建表与测试数据（schema、data）、压测脚本（bench-init、bench-reset、bench-check）
 ├── META-INF                  spring.factories（注册启动时的 Java 版本检查）
+├── static                    公共样式（css/app.css）
 └── templates                 Thymeleaf 页面
 src/test
 ├── java                      自动化测试
